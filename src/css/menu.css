@@ -1,0 +1,57 @@
+/* Startmenü */
+html, body { background: transparent !important; width: 100vw; height: 100vh; overflow: hidden; user-select: none; font-size: 14px; }
+#menu {
+  position: fixed; inset: 0; display: flex; border-radius: 14px; overflow: hidden;
+  background: var(--menu-bg); border: 1px solid var(--line);
+  opacity: 0; transform: translateY(8px); transition: opacity .14s ease-out, transform .16s ease-out;
+}
+body.show #menu { opacity: 1; transform: none; }
+:root[data-theme="dark"] #menu { border-color: rgba(150, 185, 255, .3); }
+
+/* Seitenbanner wie bei Windows 95 – im Slaxx-Look */
+.banner { width: 40px; flex: none; position: relative; border-right: 1px solid rgba(150, 185, 255, .3); }
+.banner .vt {
+  position: absolute; left: 0; right: 0; bottom: 14px; writing-mode: vertical-rl; transform: rotate(180deg);
+  display: flex; align-items: center; white-space: nowrap; color: #fff; font-family: "Montserrat", "Ubuntu", var(--font); font-size: 20px; letter-spacing: .5px;
+  text-shadow: 0 1px 4px rgba(0, 10, 40, .7);
+}
+.banner .vt span { font-weight: 400; }
+.banner .vt b { font-weight: 800; }
+
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.top { padding: 12px 12px 8px; }
+#search { padding: 7px 12px; border-radius: 9px; }
+.cols { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--line); }
+
+#cats { width: 196px; flex: none; padding: 8px 6px; overflow-y: auto; border-right: 1px solid var(--line); }
+.cat { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 9px; cursor: default; }
+.cat:hover { background: var(--hover); }
+.cat.sel { background: var(--sel); }
+.cat .nm { flex: 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cat .cnt { color: var(--muted); font-size: 12px; }
+.cat .arr { color: var(--muted); font-size: 16px; }
+.cat.drop { outline: 2px dashed var(--accent); outline-offset: -2px; }
+
+#apps { flex: 1; min-width: 0; overflow-y: auto; padding: 10px 10px 12px; }
+#apps h3 { margin: 2px 6px 10px; font-size: 13px; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px 8px; border-radius: 11px; cursor: default; }
+.tile:hover, .tile.kb { background: var(--hover); }
+.tile img { width: 46px; height: 46px; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .22)); }
+.tile .nm { font-size: 12.5px; text-align: center; line-height: 1.2; max-height: 2.4em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+.tile .sub { font-size: 11px; color: var(--muted); }
+.tile.launching img { animation: pop .4s ease-out; }
+@keyframes pop { 50% { transform: scale(1.18); } }
+.empty { text-align: center; color: var(--muted); padding: 50px 16px 10px; line-height: 1.5; }
+.empty .btn { margin-top: 14px; }
+#apps.drop { outline: 2px dashed var(--accent); outline-offset: -6px; border-radius: 12px; }
+
+footer { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--panel2) 60%, transparent); }
+footer .sp { flex: 1; }
+.fbtn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; height: 30px; padding: 0 12px; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.fbtn:hover { background: var(--hover); }
+.fbtn.icon { width: 32px; padding: 0; justify-content: center; }
+#mManage b { color: var(--accent); font-size: 16px; }
+
+/* nach dem Öffnen: alten Hover-Zustand ignorieren, bis die Maus sich bewegt */
+body.nohover .tile:hover:not(.kb), body.nohover .cat:hover:not(.sel) { background: transparent; }

@@ -1,8 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Rechte für Dock, Launchpad und Einstellungen",
-  "windows": ["dock", "launchpad", "settings"],
+  "description": "Rechte für Leiste, Startmenü und Manager",
+  "windows": [
+    "bar",
+    "menu",
+    "manager"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-hide",

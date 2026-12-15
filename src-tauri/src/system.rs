@@ -1,21 +1,10 @@
-//! Programme starten, laufende Fenster abfragen (wmctrl), Autostart.
+//! Programme starten, Autostart.
 
-use serde::Serialize;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
 use crate::desktop::{home, in_path};
-
-#[derive(Serialize, Clone, Debug)]
-#[serde(rename_all = "camelCase")]
-pub struct WinInfo {
-    pub id: String,
-    pub desktop: i64,
-    pub pid: i64,
-    pub class: String,
-    pub title: String,
-}
 
 fn spawn_detached(mut cmd: Command) -> Result<(), String> {
     use std::os::unix::process::CommandExt;
@@ -86,49 +75,6 @@ pub fn launch(desktop: Option<String>, exec: String, terminal: bool) -> Result<(
 
 pub fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
-}
-
-pub fn list_windows() -> Result<Vec<WinInfo>, String> {
-    let out = Command::new("wmctrl")
-        .arg("-lxp")
-        .output()
-        .map_err(|_| "wmctrl fehlt".to_string())?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    let mut v = Vec::new();
-    for line in text.lines() {
-        let mut rest = line;
-        let mut toks: Vec<&str> = Vec::new();
-        for _ in 0..5 {
-            rest = rest.trim_start();
-            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
-            toks.push(&rest[..end]);
-            rest = &rest[end..];
-        }
-        if toks.len() < 5 || toks[0].is_empty() {
-            continue;
-        }
-        let desktop: i64 = toks[1].parse().unwrap_or(0);
-        let class = toks[3].to_string();
-        if desktop < 0 || class.to_lowercase().contains("slaxxstarter") {
-            continue;
-        }
-        v.push(WinInfo {
-            id: toks[0].to_string(),
-            desktop,
-            pid: toks[2].parse().unwrap_or(0),
-            class,
-            title: rest.trim().to_string(),
-        });
-    }
-    Ok(v)
-}
-
-pub fn activate_window(id: &str) -> Result<(), String> {
-    Command::new("wmctrl")
-        .args(["-i", "-a", id])
-        .status()
-        .map_err(|e| e.to_string())?;
-    Ok(())
 }
 
 pub fn set_autostart(enable: bool) -> Result<(), String> {

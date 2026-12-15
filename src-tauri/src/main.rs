@@ -1,4 +1,4 @@
-// SlaxxSTARTER – App-Starter (Dock + Launchpad) für Linux Mint
+// SlaxxSTARTER – Startleiste mit Startmenü für Linux Mint
 // © 2026 IT-Dummkopfen – MIT-Lizenz
 
 mod desktop;
@@ -19,10 +19,25 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 #[cfg(target_os = "linux")]
 use gtk::prelude::*;
 
+/// Höhe der Leiste und Abstand zum Bildschirmrand (logische Pixel)
+const BAR_H: i32 = 48;
+const MARGIN: i32 = 8;
+const MENU_W: i32 = 620;
+const MENU_H: i32 = 480;
+
+#[derive(Clone, Copy, Default)]
+struct Geom {
+    x: i32,
+    y: i32,
+    w: i32,
+    right: bool,
+}
+
 struct AppState {
     config: Mutex<Value>,
     hotkey: Mutex<String>,
-    launchpad_hidden_at: Mutex<Option<Instant>>,
+    menu_hidden_at: Mutex<Option<Instant>>,
+    bar: Mutex<Geom>,
 }
 
 // ---------------------------------------------------------------- Konfiguration
@@ -40,10 +55,16 @@ fn config_path() -> PathBuf {
 }
 
 fn read_config() -> Value {
-    fs::read_to_string(config_path())
+    let v = fs::read_to_string(config_path())
         .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or(Value::Null)
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .unwrap_or(Value::Null);
+    // Einrichtung der alten Dock-Version (v1) wird nicht übernommen
+    if v.get("version").and_then(|x| x.as_i64()) == Some(2) {
+        v
+    } else {
+        Value::Null
+    }
 }
 
 fn write_config(v: &Value) -> Result<(), String> {
@@ -74,77 +95,47 @@ fn primary_monitor() -> Option<gtk::gdk::Monitor> {
     display.primary_monitor().or_else(|| display.monitor(0))
 }
 
-#[cfg(target_os = "linux")]
-fn pointer_monitor() -> Option<gtk::gdk::Monitor> {
-    let display = gtk::gdk::Display::default()?;
-    if let Some(seat) = display.default_seat() {
-        if let Some(ptr) = seat.pointer() {
-            let (_, x, y) = ptr.position();
-            if let Some(m) = display.monitor_at_point(x, y) {
-                return Some(m);
-            }
-        }
-    }
-    primary_monitor()
-}
-
-fn place_dock_impl(win: &WebviewWindow, position: String, thickness: i32) {
+fn place_bar_impl(app: &AppHandle, right: bool, pct: f64) {
+    let Some(win) = app.get_webview_window("bar") else { return };
     #[cfg(target_os = "linux")]
     {
         let w2 = win.clone();
+        let h2 = app.clone();
         let _ = win.run_on_main_thread(move || {
             let Ok(gw) = w2.gtk_window() else { return };
             let Some(mon) = primary_monitor() else { return };
             let wa = mon.workarea();
-            let (x, y, w, h) = match position.as_str() {
-                "left" => (wa.x(), wa.y(), thickness, wa.height()),
-                "right" => (wa.x() + wa.width() - thickness, wa.y(), thickness, wa.height()),
-                _ => (wa.x(), wa.y() + wa.height() - thickness, wa.width(), thickness),
-            };
-            gw.resize(w, h);
+            let pct = pct.clamp(8.0, 60.0);
+            let w = ((wa.width() as f64) * pct / 100.0).round() as i32;
+            let w = w.max(250).min(wa.width() - 2 * MARGIN);
+            let x = if right { wa.x() + wa.width() - w - MARGIN } else { wa.x() + MARGIN };
+            let y = wa.y() + wa.height() - BAR_H - MARGIN;
+            gw.set_size_request(w, BAR_H);
+            gw.resize(w, BAR_H);
             gw.move_(x, y);
+            *h2.state::<AppState>().bar.lock().unwrap() = Geom { x, y, w, right };
         });
     }
 }
 
-fn prepare_dock(win: &WebviewWindow) {
+fn prepare_bar(win: &WebviewWindow) {
     #[cfg(target_os = "linux")]
-    {
-        if let Ok(gw) = win.gtk_window() {
-            gw.set_type_hint(gtk::gdk::WindowTypeHint::Dock);
-            gw.set_keep_above(true);
-            gw.set_skip_taskbar_hint(true);
-            gw.set_skip_pager_hint(true);
-            gw.set_accept_focus(false);
-            gw.stick();
-        }
+    if let Ok(gw) = win.gtk_window() {
+        gw.set_type_hint(gtk::gdk::WindowTypeHint::Dock);
+        gw.set_keep_above(true);
+        gw.set_skip_taskbar_hint(true);
+        gw.set_skip_pager_hint(true);
+        gw.set_accept_focus(false);
+        gw.stick();
     }
 }
 
-fn prepare_launchpad(win: &WebviewWindow) {
+fn prepare_popup(win: &WebviewWindow) {
     #[cfg(target_os = "linux")]
-    {
-        if let Ok(gw) = win.gtk_window() {
-            gw.set_skip_taskbar_hint(true);
-            gw.set_skip_pager_hint(true);
-            gw.set_keep_above(true);
-        }
-    }
-}
-
-fn cover_monitor(win: &WebviewWindow) {
-    #[cfg(target_os = "linux")]
-    {
-        let w2 = win.clone();
-        let _ = win.run_on_main_thread(move || {
-            let Ok(gw) = w2.gtk_window() else { return };
-            let Some(mon) = pointer_monitor() else { return };
-            let g = mon.geometry();
-            gw.move_(g.x(), g.y());
-            gw.resize(g.width(), g.height());
-            gw.stick();
-            gw.set_keep_above(true);
-        });
+    if let Ok(gw) = win.gtk_window() {
+        gw.set_skip_taskbar_hint(true);
+        gw.set_skip_pager_hint(true);
+        gw.set_keep_above(true);
     }
 }
 
@@ -161,52 +152,62 @@ fn force_focus(title: &'static str) {
     });
 }
 
-fn show_launchpad(app: &AppHandle, category: Option<String>) {
-    if let Some(w) = app.get_webview_window("launchpad") {
-        cover_monitor(&w);
-        let _ = w.show();
-        cover_monitor(&w);
-        let _ = w.set_focus();
-        force_focus("SlaxxSTARTER Launchpad");
-        let _ = app.emit("launchpad-open", json!({ "category": category }));
+fn show_menu(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("menu") else { return };
+    let g = *app.state::<AppState>().bar.lock().unwrap();
+    #[cfg(target_os = "linux")]
+    {
+        let w2 = w.clone();
+        let _ = w.run_on_main_thread(move || {
+            let Ok(gw) = w2.gtk_window() else { return };
+            let x = if g.right { g.x + g.w - MENU_W } else { g.x };
+            let y = (g.y - MENU_H - 8).max(0);
+            gw.resize(MENU_W, MENU_H);
+            gw.move_(x.max(0), y);
+            gw.stick();
+            gw.set_keep_above(true);
+        });
+    }
+    let _ = w.show();
+    let _ = w.set_focus();
+    force_focus("SlaxxSTARTER Menü");
+    let _ = app.emit("menu-visibility", json!({ "open": true }));
+}
+
+fn hide_menu_impl(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("menu") {
+        if w.is_visible().unwrap_or(false) {
+            let _ = w.hide();
+            *app.state::<AppState>().menu_hidden_at.lock().unwrap() = Some(Instant::now());
+        }
+        let _ = app.emit("menu-visibility", json!({ "open": false }));
     }
 }
 
-fn toggle_launchpad_impl(app: &AppHandle, category: Option<String>) {
-    let state = app.state::<AppState>();
-    let recently_hidden = state
-        .launchpad_hidden_at
+fn toggle_menu_impl(app: &AppHandle) {
+    let recently_hidden = app
+        .state::<AppState>()
+        .menu_hidden_at
         .lock()
         .unwrap()
         .map(|t| t.elapsed() < Duration::from_millis(350))
         .unwrap_or(false);
-    if let Some(w) = app.get_webview_window("launchpad") {
-        let visible = w.is_visible().unwrap_or(false);
-        if visible && category.is_none() {
-            hide_launchpad_impl(app);
-        } else if recently_hidden && category.is_none() {
-            // wurde gerade durch Fokusverlust (Klick aufs Dock) geschlossen
-        } else {
-            show_launchpad(app, category);
-        }
+    let Some(w) = app.get_webview_window("menu") else { return };
+    if w.is_visible().unwrap_or(false) {
+        hide_menu_impl(app);
+    } else if !recently_hidden {
+        show_menu(app);
     }
 }
 
-fn hide_launchpad_impl(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("launchpad") {
-        let _ = w.hide();
-        *app.state::<AppState>().launchpad_hidden_at.lock().unwrap() = Some(Instant::now());
-    }
-}
-
-fn open_settings_impl(app: &AppHandle, page: Option<String>, app_id: Option<String>) {
-    hide_launchpad_impl(app);
-    if let Some(w) = app.get_webview_window("settings") {
+fn open_manager_impl(app: &AppHandle, page: Option<String>, category: Option<String>) {
+    hide_menu_impl(app);
+    if let Some(w) = app.get_webview_window("manager") {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
         force_focus("SlaxxSTARTER");
-        let _ = app.emit_to("settings", "settings-open", json!({ "page": page, "appId": app_id }));
+        let _ = app.emit_to("manager", "manager-open", json!({ "page": page, "category": category }));
     }
 }
 
@@ -230,20 +231,20 @@ fn apply_hotkey(app: &AppHandle, hotkey: &str) {
 
 fn tray_texts(lang: &str) -> [&'static str; 4] {
     if lang == "en" {
-        ["Open Launchpad", "Settings…", "Help", "Quit SlaxxSTARTER"]
+        ["Open start menu", "App manager…", "Help", "Quit SlaxxSTARTER"]
     } else {
-        ["Launchpad öffnen", "Einstellungen…", "Hilfe", "SlaxxSTARTER beenden"]
+        ["Startmenü öffnen", "App-Manager…", "Hilfe", "SlaxxSTARTER beenden"]
     }
 }
 
 fn build_tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let t = tray_texts(lang);
-    let lp = MenuItem::with_id(app, "launchpad", t[0], true, None::<&str>)?;
-    let st = MenuItem::with_id(app, "settings", t[1], true, None::<&str>)?;
-    let he = MenuItem::with_id(app, "help", t[2], true, None::<&str>)?;
+    let a = MenuItem::with_id(app, "menu", t[0], true, None::<&str>)?;
+    let b = MenuItem::with_id(app, "manager", t[1], true, None::<&str>)?;
+    let c = MenuItem::with_id(app, "help", t[2], true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let qu = MenuItem::with_id(app, "quit", t[3], true, None::<&str>)?;
-    Menu::with_items(app, &[&lp, &st, &he, &sep, &qu])
+    let q = MenuItem::with_id(app, "quit", t[3], true, None::<&str>)?;
+    Menu::with_items(app, &[&a, &b, &c, &sep, &q])
 }
 
 fn setup_tray(app: &AppHandle, lang: &str) -> tauri::Result<()> {
@@ -252,9 +253,9 @@ fn setup_tray(app: &AppHandle, lang: &str) -> tauri::Result<()> {
         .tooltip("SlaxxSTARTER")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "launchpad" => show_launchpad(app, None),
-            "settings" => open_settings_impl(app, None, None),
-            "help" => open_settings_impl(app, Some("help".into()), None),
+            "menu" => show_menu(app),
+            "manager" => open_manager_impl(app, None, None),
+            "help" => open_manager_impl(app, Some("help".into()), None),
             "quit" => app.exit(0),
             _ => {}
         });
@@ -297,12 +298,7 @@ fn init_config(app: AppHandle, state: tauri::State<AppState>, config: Value) -> 
 }
 
 #[tauri::command]
-fn save_config(
-    app: AppHandle,
-    window: tauri::Window,
-    state: tauri::State<AppState>,
-    config: Value,
-) -> Result<(), String> {
+fn save_config(app: AppHandle, window: tauri::Window, state: tauri::State<AppState>, config: Value) -> Result<(), String> {
     write_config(&config)?;
     *state.config.lock().unwrap() = config.clone();
     apply_side_effects(&app, &config);
@@ -341,28 +337,11 @@ async fn launch_app(desktop: Option<String>, exec: String, terminal: Option<bool
 }
 
 #[tauri::command]
-async fn list_windows() -> Result<Vec<system::WinInfo>, String> {
-    tauri::async_runtime::spawn_blocking(system::list_windows)
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-async fn activate_window(id: String) -> Result<(), String> {
-    system::activate_window(&id)
-}
-
-#[tauri::command]
 fn path_info(path: String) -> Value {
+    use std::os::unix::fs::PermissionsExt;
     let p = std::path::Path::new(&path);
     let meta = fs::metadata(p).ok();
-    #[cfg(unix)]
-    let exec = {
-        use std::os::unix::fs::PermissionsExt;
-        meta.as_ref().map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false)
-    };
-    #[cfg(not(unix))]
-    let exec = false;
+    let exec = meta.as_ref().map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false);
     json!({
         "exists": meta.is_some(),
         "isDir": meta.as_ref().map(|m| m.is_dir()).unwrap_or(false),
@@ -373,48 +352,23 @@ fn path_info(path: String) -> Value {
 }
 
 #[tauri::command]
-fn set_input_rects(window: WebviewWindow, rects: Vec<[f64; 4]>) {
-    #[cfg(target_os = "linux")]
-    {
-        let w2 = window.clone();
-        let _ = window.run_on_main_thread(move || {
-            let Ok(gw) = w2.gtk_window() else { return };
-            let Some(gdkw) = gw.window() else { return };
-            let region = gtk::cairo::Region::create();
-            for r in rects {
-                let rect = gtk::cairo::RectangleInt::new(
-                    r[0].floor() as i32,
-                    r[1].floor() as i32,
-                    r[2].ceil().max(0.0) as i32,
-                    r[3].ceil().max(0.0) as i32,
-                );
-                let _ = region.union_rectangle(&rect);
-            }
-            gdkw.input_shape_combine_region(&region, 0, 0);
-        });
-    }
-    #[cfg(not(target_os = "linux"))]
-    let _ = (window, rects);
+fn place_bar(app: AppHandle, side: String, width_pct: f64) {
+    place_bar_impl(&app, side == "right", width_pct);
 }
 
 #[tauri::command]
-fn place_dock(window: WebviewWindow, position: String, thickness: i32) {
-    place_dock_impl(&window, position, thickness);
+fn toggle_menu(app: AppHandle) {
+    toggle_menu_impl(&app);
 }
 
 #[tauri::command]
-fn toggle_launchpad(app: AppHandle, category: Option<String>) {
-    toggle_launchpad_impl(&app, category);
+fn hide_menu(app: AppHandle) {
+    hide_menu_impl(&app);
 }
 
 #[tauri::command]
-fn hide_launchpad(app: AppHandle) {
-    hide_launchpad_impl(&app);
-}
-
-#[tauri::command]
-fn open_settings(app: AppHandle, page: Option<String>, app_id: Option<String>) {
-    open_settings_impl(&app, page, app_id);
+fn open_manager(app: AppHandle, page: Option<String>, category: Option<String>) {
+    open_manager_impl(&app, page, category);
 }
 
 #[tauri::command]
@@ -425,9 +379,6 @@ async fn pick_file(app: AppHandle, kind: String) -> Option<String> {
         if std::path::Path::new("/usr/share/icons").is_dir() {
             d = d.set_directory("/usr/share/icons");
         }
-    } else if kind == "desktop" {
-        d = d.add_filter("Desktop-Dateien", &["desktop"]);
-        d = d.set_directory("/usr/share/applications");
     } else if kind == "json" {
         d = d.add_filter("JSON", &["json"]);
     }
@@ -472,9 +423,7 @@ fn open_url(url: String) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err("ungültige Adresse".into());
     }
-    let mut c = std::process::Command::new("xdg-open");
-    c.arg(url);
-    c.spawn().map(|_| ()).map_err(|e| e.to_string())
+    std::process::Command::new("xdg-open").arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -487,7 +436,6 @@ fn app_info() -> Value {
     json!({
         "version": env!("CARGO_PKG_VERSION"),
         "configPath": config_path().to_string_lossy(),
-        "wmctrl": desktop::in_path("wmctrl"),
         "session": std::env::var("XDG_SESSION_TYPE").unwrap_or_default(),
         "desktop": std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
         "lang": std::env::var("LANGUAGE").ok().filter(|s| !s.is_empty())
@@ -498,27 +446,33 @@ fn app_info() -> Value {
 // ---------------------------------------------------------------- Start
 
 fn handle_args(app: &AppHandle, args: &[String]) {
-    if args.iter().any(|a| a == "--launchpad") {
-        toggle_launchpad_impl(app, None);
+    if args.iter().any(|a| a == "--menu") {
+        toggle_menu_impl(app);
     } else if args.iter().any(|a| a == "--quit") {
         app.exit(0);
     } else {
-        open_settings_impl(app, None, None);
+        open_manager_impl(app, None, None);
     }
 }
 
 fn main() {
+    // Durchsichtige WebKit-Fenster zeichnen auf manchen Grafiktreibern alte Bildreste
+    // (Geisterbilder). Ohne GPU-Compositing ist die Darstellung sauber.
+    for (k, v) in [("WEBKIT_DISABLE_COMPOSITING_MODE", "1"), ("WEBKIT_DISABLE_DMABUF_RENDERER", "1")] {
+        if std::env::var_os(k).is_none() {
+            std::env::set_var(k, v);
+        }
+    }
+
     let cfg = read_config();
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            handle_args(app, &argv);
-        }))
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| handle_args(app, &argv)))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
-                        toggle_launchpad_impl(app, None);
+                        toggle_menu_impl(app);
                     }
                 })
                 .build(),
@@ -527,7 +481,8 @@ fn main() {
         .manage(AppState {
             config: Mutex::new(cfg.clone()),
             hotkey: Mutex::new(String::new()),
-            launchpad_hidden_at: Mutex::new(None),
+            menu_hidden_at: Mutex::new(None),
+            bar: Mutex::new(Geom::default()),
         })
         .invoke_handler(tauri::generate_handler![
             get_config,
@@ -538,14 +493,11 @@ fn main() {
             get_icon,
             refresh_icons,
             launch_app,
-            list_windows,
-            activate_window,
             path_info,
-            set_input_rects,
-            place_dock,
-            toggle_launchpad,
-            hide_launchpad,
-            open_settings,
+            place_bar,
+            toggle_menu,
+            hide_menu,
+            open_manager,
             pick_file,
             save_file_dialog,
             read_text_file,
@@ -558,51 +510,44 @@ fn main() {
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                if window.label() == "launchpad" {
-                    hide_launchpad_impl(window.app_handle());
-                } else if window.label() == "settings" {
-                    let _ = window.hide();
+                match window.label() {
+                    "menu" => hide_menu_impl(window.app_handle()),
+                    "manager" => {
+                        let _ = window.hide();
+                    }
+                    _ => {}
                 }
             }
         })
         .setup(move |app| {
             icons::warm_up();
             let handle = app.handle().clone();
-
-            if let Some(dock) = app.get_webview_window("dock") {
-                prepare_dock(&dock);
-                let pos = setting_str(&cfg, "position", "bottom");
-                place_dock_impl(&dock, pos, 480);
-                let _ = dock.show();
-                #[cfg(target_os = "linux")]
-                if let Ok(gw) = dock.gtk_window() {
-                    if let Some(gdkw) = gw.window() {
-                        // bis das Dock gezeichnet ist: keine Mausklicks abfangen
-                        gdkw.input_shape_combine_region(&gtk::cairo::Region::create(), 0, 0);
-                    }
-                }
+            if let Some(bar) = app.get_webview_window("bar") {
+                prepare_bar(&bar);
+                let right = setting_str(&cfg, "side", "left") == "right";
+                let pct = cfg
+                    .get("settings")
+                    .and_then(|s| s.get("widthPct"))
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(15.0);
+                place_bar_impl(&handle, right, pct);
+                let _ = bar.show();
             }
-            if let Some(lp) = app.get_webview_window("launchpad") {
-                prepare_launchpad(&lp);
+            if let Some(m) = app.get_webview_window("menu") {
+                prepare_popup(&m);
             }
             let lang = if cfg.is_null() { "de".to_string() } else { lang_of(&cfg) };
             if let Err(e) = setup_tray(&handle, &lang) {
                 eprintln!("Tray-Symbol nicht verfügbar: {e}");
             }
-            if !cfg.is_null() {
-                apply_side_effects(&handle, &cfg);
-            } else {
+            if cfg.is_null() {
                 apply_hotkey(&handle, "Ctrl+Alt+Space");
+            } else {
+                apply_side_effects(&handle, &cfg);
             }
             let args: Vec<String> = std::env::args().collect();
-            if args.iter().any(|a| a == "--settings") {
-                open_settings_impl(&handle, None, None);
-            } else if args.iter().any(|a| a == "--launchpad") {
-                let h2 = handle.clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_millis(800));
-                    show_launchpad(&h2, None);
-                });
+            if args.iter().any(|a| a == "--manager" || a == "--settings") {
+                open_manager_impl(&handle, None, None);
             }
             Ok(())
         })

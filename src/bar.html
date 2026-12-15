@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>SlaxxSTARTER Leiste</title>
+  <link rel="stylesheet" href="css/common.css">
+  <link rel="stylesheet" href="css/bar.css">
+</head>
+<body>
+  <div id="bar" class="slaxx-bg">
+    <button id="start" type="button">
+      <svg class="moon" viewBox="0 0 32 32" aria-hidden="true">
+        <defs>
+          <radialGradient id="mg" cx="35%" cy="45%" r="70%">
+            <stop offset="0" stop-color="#e3eeff"/><stop offset=".5" stop-color="#7fa9ff"/><stop offset="1" stop-color="#2f5fe0"/>
+          </radialGradient>
+          <filter id="gl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.4"/></filter>
+          <mask id="cm"><rect width="32" height="32" fill="#fff"/><circle cx="19.5" cy="13.5" r="10.6" fill="#000"/></mask>
+        </defs>
+        <circle cx="15" cy="16" r="12" fill="#4f8cff" opacity=".55" mask="url(#cm)" filter="url(#gl)"/>
+        <circle cx="15" cy="16" r="12" fill="url(#mg)" mask="url(#cm)"/>
+        <path d="M17 22l3.5-3.5 3 1-1-3L28 11c.6-1.6.3-3-.5-3.8-.8-.8-2.2-1.1-3.8-.5l-5.5 5.5-3-1 1 3L12.7 18" fill="#fff" opacity=".95"/>
+        <circle cx="24.2" cy="10.8" r="1.4" fill="#3d7bff"/>
+      </svg>
+      <span class="label"><span class="s1">Slaxx</span><span class="s2">STARTER</span></span>
+    </button>
+    <div class="spacer"></div>
+    <button id="plus" type="button" data-i18n-title="bar.plusTip">
+      <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 5v14M5 12h14" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <script type="module" src="js/bar.js"></script>
+</body>
+</html>
