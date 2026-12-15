@@ -34,7 +34,10 @@ export function esc(s) {
 // ------------------------------------------------------------ Konfiguration
 
 export const DEFAULT_SETTINGS = {
-  side: 'left',
+  side: 'left',       // 'left' | 'right' | 'free' (mit der Maus verschoben)
+  posX: null,
+  posY: null,
+  lockPos: false,
   widthPct: 15,
   theme: 'auto',
   lang: 'de',

@@ -237,7 +237,9 @@ async function pageSettings() {
     ${wayland ? `<div class="scard" style="padding:12px 18px">${esc(t('set.warnWayland'))}</div>` : ''}
     <div class="scard"><h2>${esc(t('set.bar'))}</h2>
       <div class="set"><div class="lbl"><b>${esc(t('set.side'))}</b><span>${esc(t('set.sideDesc'))}</span></div>
-        <div class="sidegrid">${['left', 'right'].map(s => `<button class="sidebtn${S.side === s ? ' sel' : ''}" data-s="${s}"><small>${esc(t('side.' + s))}</small><i></i></button>`).join('')}</div></div>
+        <div class="sidegrid">${['left', 'right', 'free'].map(s => `<button class="sidebtn${S.side === s ? ' sel' : ''}" data-s="${s}"><small>${esc(t('side.' + s))}</small><i></i></button>`).join('')}</div></div>
+      <p class="hint" style="margin:-4px 0 10px">${esc(t('set.freeHint'))}</p>
+      ${setRow(t('set.lock'), t('set.lockDesc'), sw('lock', S.lockPos))}
       ${setRow(t('set.width'), t('set.widthDesc'), `<input type="range" id="w" min="10" max="35" step="1" value="${S.widthPct}"><span class="val" id="wv">${S.widthPct} %</span>`)}
     </div>
     <div class="scard"><h2>${esc(t('set.look'))}</h2>
@@ -254,7 +256,15 @@ async function pageSettings() {
       ${setRow(t('set.resetAll'), t('set.resetAllDesc'), `<button class="btn danger" id="resetAll">${esc(t('set.resetBtn'))}</button>`)}
     </div>`;
   const $ = s => main.querySelector(s);
-  main.querySelectorAll('.sidebtn').forEach(b => b.onclick = () => { S.side = b.dataset.s; save(); pageSettings(); });
+  main.querySelectorAll('.sidebtn').forEach(b => b.onclick = async () => {
+    S.side = b.dataset.s;
+    if (S.side === 'free') {
+      const g = await invoke('bar_geom').catch(() => null);
+      if (g) { S.posX = g.x; S.posY = g.y; }
+    }
+    save(); pageSettings();
+  });
+  $('#lock').onchange = e => { S.lockPos = e.target.checked; save(); };
   $('#w').oninput = e => { S.widthPct = +e.target.value; $('#wv').textContent = S.widthPct + ' %'; saveSoon(); };
   $('#lang').value = S.lang;
   $('#theme').value = S.theme;

@@ -14,7 +14,7 @@
 
 ## Deutsch
 
-SlaxxSTARTER ist eine kleine Leiste (ca. 15 % der Bildschirmbreite) **unten links oder unten rechts**. Teil der Slaxx-Familie.
+SlaxxSTARTER ist eine kleine Leiste (ca. 15 % der Bildschirmbreite) – fest **unten links oder unten rechts** oder **mit der Maus frei verschiebbar** (rastet an den Rändern ein, auch ganz unten an der Bildschirmkante). Teil der Slaxx-Familie.
 
 - **SlaxxSTARTER-Knopf** (links in der Leiste) öffnet das **Startmenü** mit den Kategorien **Music**, **GFX**, **Tools** und **C64** – Maus auf eine Kategorie, rechts erscheinen ihre Programme, Klick startet.
 - **＋** (rechts in der Leiste) öffnet den **App-Manager**:
@@ -23,7 +23,7 @@ SlaxxSTARTER ist eine kleine Leiste (ca. 15 % der Bildschirmbreite) **unten link
   - Apps **umpositionieren** – am Griff ⋮⋮ ziehen, auf eine andere Kategorie ziehen oder per Auswahlliste verschieben
   - Kategorien anlegen, umbenennen, einfärben, sortieren, löschen
 - Suche im Startmenü (einfach lostippen), Tastenkürzel <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>Leertaste</kbd>
-- Einstellungen: Position (unten links/rechts), Breite, Sprache (DE/EN), Tag-/Nachtmodus, Autostart, Sicherung
+- Einstellungen: Position (unten links/rechts/frei), Position sperren, Breite, Sprache (DE/EN), Tag-/Nachtmodus, Autostart, Sicherung
 - Hintergrund und Icon im Stil der Slaxx-Icons (Marineblau, Sterne, Mondsichel)
 
 <p align="center">
@@ -57,7 +57,7 @@ Jeder Push auf `main` baut per GitHub Actions `.deb` und AppImage und legt sie i
 
 ## English
 
-SlaxxSTARTER is a small bar (about 15 % of the screen width) at the **bottom left or bottom right**. The **SlaxxSTARTER** button opens the start menu with the categories **Music**, **GFX**, **Tools** and **C64**; the **＋** button opens the app manager to add (Mint menu import, custom apps, drag & drop), delete, edit and reorder apps and categories. Search, global shortcut (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd>), day/night theme, German/English, autostart, backup.
+SlaxxSTARTER is a small bar (about 15 % of the screen width) at the **bottom left or bottom right** – or anywhere you drag it with the mouse (snaps to edges, including the very bottom). The **SlaxxSTARTER** button opens the start menu with the categories **Music**, **GFX**, **Tools** and **C64**; the **＋** button opens the app manager to add (Mint menu import, custom apps, drag & drop), delete, edit and reorder apps and categories. Search, global shortcut (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd>), day/night theme, German/English, autostart, backup.
 
 Install the `.deb` or `.AppImage` from [Releases](https://github.com/IT-DUMMKOPFEN/SlaxxSTARTER/releases). Requires Linux Mint 21/22 with Cinnamon on X11.
 

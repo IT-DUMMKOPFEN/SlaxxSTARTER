@@ -4,7 +4,7 @@ export const STR = {
     'btn.ok': 'OK', 'btn.cancel': 'Abbrechen', 'btn.save': 'Speichern', 'btn.delete': 'Löschen',
     'dlg.confirmTitle': 'Bist du sicher?',
 
-    'bar.startTip': 'Startmenü öffnen', 'bar.plusTip': 'Apps verwalten (hinzufügen, löschen, umsortieren)',
+    'bar.startTip': 'Startmenü öffnen', 'bar.dragTip': 'Leiste greifen und verschieben', 'bar.plusTip': 'Apps verwalten (hinzufügen, löschen, umsortieren)',
 
     'menu.search': 'Suchen…', 'menu.manage': 'Apps verwalten', 'menu.settings': 'Einstellungen', 'menu.help': 'Hilfe',
     'menu.results': 'Suchergebnisse', 'menu.noResults': 'Nichts gefunden für „{q}“.',
@@ -45,7 +45,9 @@ export const STR = {
     'mgr.confirmDelCatApps': 'Kategorie „{name}“ und ihre {n} App(s) löschen?',
 
     'set.sub': 'Leiste, Aussehen, Start und Datensicherung.', 'set.bar': 'Leiste', 'set.side': 'Position',
-    'set.sideDesc': 'Die Leiste sitzt unten links oder unten rechts', 'side.left': 'Unten links', 'side.right': 'Unten rechts',
+    'set.sideDesc': 'Oder einfach die Leiste mit der Maus greifen und frei verschieben', 'side.left': 'Unten links', 'side.right': 'Unten rechts', 'side.free': 'Frei',
+    'set.freeHint': 'Leiste mit der Maus greifen und ziehen. Sie rastet an den Rändern ein – auch ganz unten an der Bildschirmkante. Umschalt gedrückt halten = ohne Einrasten.',
+    'set.lock': 'Position sperren', 'set.lockDesc': 'Verhindert versehentliches Verschieben mit der Maus',
     'set.width': 'Breite', 'set.widthDesc': 'Anteil der Bildschirmbreite (Standard 15 %)',
     'set.look': 'Aussehen', 'set.language': 'Sprache', 'set.theme': 'Design (Startmenü & Manager)', 'set.themeDesc': 'Tag-/Nachtmodus',
     'theme.auto': 'Automatisch nach Tageszeit', 'theme.system': 'Wie das System', 'theme.light': 'Hell (Tag)', 'theme.dark': 'Dunkel (Nacht)',
@@ -72,7 +74,7 @@ export const STR = {
     'btn.ok': 'OK', 'btn.cancel': 'Cancel', 'btn.save': 'Save', 'btn.delete': 'Delete',
     'dlg.confirmTitle': 'Are you sure?',
 
-    'bar.startTip': 'Open start menu', 'bar.plusTip': 'Manage apps (add, delete, reorder)',
+    'bar.startTip': 'Open start menu', 'bar.dragTip': 'Grab and move the bar', 'bar.plusTip': 'Manage apps (add, delete, reorder)',
 
     'menu.search': 'Search…', 'menu.manage': 'Manage apps', 'menu.settings': 'Settings', 'menu.help': 'Help',
     'menu.results': 'Search results', 'menu.noResults': 'Nothing found for “{q}”.',
@@ -113,7 +115,9 @@ export const STR = {
     'mgr.confirmDelCatApps': 'Delete category “{name}” and its {n} app(s)?',
 
     'set.sub': 'Bar, appearance, startup and backup.', 'set.bar': 'Bar', 'set.side': 'Position',
-    'set.sideDesc': 'The bar sits bottom left or bottom right', 'side.left': 'Bottom left', 'side.right': 'Bottom right',
+    'set.sideDesc': 'Or simply grab the bar with the mouse and move it anywhere', 'side.left': 'Bottom left', 'side.right': 'Bottom right', 'side.free': 'Free',
+    'set.freeHint': 'Grab the bar with the mouse and drag it. It snaps to the edges – including the very bottom of the screen. Hold Shift to move without snapping.',
+    'set.lock': 'Lock position', 'set.lockDesc': 'Prevents moving the bar by accident',
     'set.width': 'Width', 'set.widthDesc': 'Share of the screen width (default 15 %)',
     'set.look': 'Appearance', 'set.language': 'Language', 'set.theme': 'Theme (start menu & manager)', 'set.themeDesc': 'Day / night mode',
     'theme.auto': 'Automatic by time of day', 'theme.system': 'Follow system', 'theme.light': 'Light (day)', 'theme.dark': 'Dark (night)',

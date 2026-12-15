@@ -30,7 +30,6 @@ struct Geom {
     x: i32,
     y: i32,
     w: i32,
-    right: bool,
 }
 
 struct AppState {
@@ -38,6 +37,8 @@ struct AppState {
     hotkey: Mutex<String>,
     menu_hidden_at: Mutex<Option<Instant>>,
     bar: Mutex<Geom>,
+    /// Beim Ziehen: Mausposition und Leistenposition beim Start
+    drag: Mutex<Option<(i32, i32, i32, i32)>>,
 }
 
 // ---------------------------------------------------------------- Konfiguration
@@ -95,7 +96,47 @@ fn primary_monitor() -> Option<gtk::gdk::Monitor> {
     display.primary_monitor().or_else(|| display.monitor(0))
 }
 
-fn place_bar_impl(app: &AppHandle, right: bool, pct: f64) {
+#[cfg(target_os = "linux")]
+fn monitor_at(x: i32, y: i32) -> Option<gtk::gdk::Monitor> {
+    let display = gtk::gdk::Display::default()?;
+    display.monitor_at_point(x, y).or_else(primary_monitor)
+}
+
+/// Position auf den Bildschirm begrenzen und an Rändern einrasten lassen.
+#[cfg(target_os = "linux")]
+fn clamp_snap(x: i32, y: i32, w: i32, snap: bool) -> (i32, i32) {
+    let Some(mon) = monitor_at(x + w / 2, y + BAR_H / 2) else { return (x, y) };
+    let g = mon.geometry();
+    let wa = mon.workarea();
+    let mut x = x.clamp(g.x(), (g.x() + g.width() - w).max(g.x()));
+    let mut y = y.clamp(g.y(), g.y() + g.height() - BAR_H);
+    if snap {
+        const S: i32 = 16;
+        let xs = [
+            g.x(),
+            wa.x() + MARGIN,
+            g.x() + g.width() - w,
+            wa.x() + wa.width() - w - MARGIN,
+            g.x() + (g.width() - w) / 2,
+        ];
+        let ys = [
+            g.y() + g.height() - BAR_H,               // ganz unten an der Kante
+            wa.y() + wa.height() - BAR_H - MARGIN,    // unten mit Abstand
+            wa.y() + wa.height() - BAR_H,             // auf der Mint-Leiste
+            g.y(),
+            wa.y() + MARGIN,
+        ];
+        if let Some(c) = xs.iter().find(|c| (x - **c).abs() < S) {
+            x = *c;
+        }
+        if let Some(c) = ys.iter().find(|c| (y - **c).abs() < S) {
+            y = *c;
+        }
+    }
+    (x, y)
+}
+
+fn place_bar_impl(app: &AppHandle, side: String, pct: f64, pos: Option<(i32, i32)>) {
     let Some(win) = app.get_webview_window("bar") else { return };
     #[cfg(target_os = "linux")]
     {
@@ -103,17 +144,30 @@ fn place_bar_impl(app: &AppHandle, right: bool, pct: f64) {
         let h2 = app.clone();
         let _ = win.run_on_main_thread(move || {
             let Ok(gw) = w2.gtk_window() else { return };
-            let Some(mon) = primary_monitor() else { return };
+            let cur = *h2.state::<AppState>().bar.lock().unwrap();
+            let mon = if side == "free" {
+                let (px, py) = pos.unwrap_or((cur.x, cur.y));
+                monitor_at(px, py)
+            } else {
+                primary_monitor()
+            };
+            let Some(mon) = mon else { return };
             let wa = mon.workarea();
             let pct = pct.clamp(8.0, 60.0);
             let w = ((wa.width() as f64) * pct / 100.0).round() as i32;
             let w = w.max(250).min(wa.width() - 2 * MARGIN);
-            let x = if right { wa.x() + wa.width() - w - MARGIN } else { wa.x() + MARGIN };
-            let y = wa.y() + wa.height() - BAR_H - MARGIN;
+            let (x, y) = match side.as_str() {
+                "free" => {
+                    let (px, py) = pos.unwrap_or((cur.x, cur.y));
+                    clamp_snap(px, py, w, false)
+                }
+                "right" => (wa.x() + wa.width() - w - MARGIN, wa.y() + wa.height() - BAR_H - MARGIN),
+                _ => (wa.x() + MARGIN, wa.y() + wa.height() - BAR_H - MARGIN),
+            };
             gw.set_size_request(w, BAR_H);
             gw.resize(w, BAR_H);
             gw.move_(x, y);
-            *h2.state::<AppState>().bar.lock().unwrap() = Geom { x, y, w, right };
+            *h2.state::<AppState>().bar.lock().unwrap() = Geom { x, y, w };
         });
     }
 }
@@ -160,10 +214,17 @@ fn show_menu(app: &AppHandle) {
         let w2 = w.clone();
         let _ = w.run_on_main_thread(move || {
             let Ok(gw) = w2.gtk_window() else { return };
-            let x = if g.right { g.x + g.w - MENU_W } else { g.x };
-            let y = (g.y - MENU_H - 8).max(0);
+            let Some(mon) = monitor_at(g.x + g.w / 2, g.y + BAR_H / 2) else { return };
+            let mg = mon.geometry();
+            // rechte Bildschirmhälfte: Menü rechtsbündig, sonst linksbündig
+            let right_half = g.x + g.w / 2 > mg.x() + mg.width() / 2;
+            let x = if right_half { g.x + g.w - MENU_W } else { g.x };
+            let x = x.clamp(mg.x(), (mg.x() + mg.width() - MENU_W).max(mg.x()));
+            // über der Leiste, wenn Platz ist – sonst darunter
+            let above = g.y - MENU_H - 8;
+            let y = if above >= mg.y() { above } else { (g.y + BAR_H + 8).min(mg.y() + mg.height() - MENU_H) };
             gw.resize(MENU_W, MENU_H);
-            gw.move_(x.max(0), y);
+            gw.move_(x, y);
             gw.stick();
             gw.set_keep_above(true);
         });
@@ -352,8 +413,79 @@ fn path_info(path: String) -> Value {
 }
 
 #[tauri::command]
-fn place_bar(app: AppHandle, side: String, width_pct: f64) {
-    place_bar_impl(&app, side == "right", width_pct);
+fn place_bar(app: AppHandle, side: String, width_pct: f64, pos_x: Option<i32>, pos_y: Option<i32>) {
+    let pos = match (pos_x, pos_y) {
+        (Some(x), Some(y)) => Some((x, y)),
+        _ => None,
+    };
+    place_bar_impl(&app, side, width_pct, pos);
+}
+
+/// Aktuelle Position der Leiste (Bildschirmkoordinaten).
+#[tauri::command]
+fn bar_geom(state: tauri::State<AppState>) -> Value {
+    let g = *state.bar.lock().unwrap();
+    json!({ "x": g.x, "y": g.y, "w": g.w, "h": BAR_H })
+}
+
+#[cfg(target_os = "linux")]
+fn pointer_root() -> Option<(i32, i32)> {
+    let display = gtk::gdk::Display::default()?;
+    let ptr = display.default_seat()?.pointer()?;
+    let (_, x, y) = ptr.position();
+    Some((x, y))
+}
+
+/// Auf dem Hauptthread ausführen und Ergebnis zurückgeben.
+fn on_main<T: Send + 'static>(app: &AppHandle, f: impl FnOnce(&AppHandle) -> T + Send + 'static) -> Result<T, String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let h2 = app.clone();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(f(&h2));
+    })
+    .map_err(|e| e.to_string())?;
+    rx.recv_timeout(Duration::from_secs(2)).map_err(|e| e.to_string())
+}
+
+/// Ziehen beginnen: Mausposition und Leistenposition merken.
+#[tauri::command]
+async fn bar_drag_start(app: AppHandle) -> Result<(), String> {
+    on_main(&app, |h| {
+        #[cfg(target_os = "linux")]
+        if let Some((px, py)) = pointer_root() {
+            let g = *h.state::<AppState>().bar.lock().unwrap();
+            *h.state::<AppState>().drag.lock().unwrap() = Some((px, py, g.x, g.y));
+        }
+    })
+}
+
+/// Leiste der Maus folgen lassen; liefert die tatsächliche (eingerastete) Position.
+#[tauri::command]
+async fn bar_drag_move(app: AppHandle, snap: bool, finish: bool) -> Result<Value, String> {
+    on_main(&app, move |h| {
+        let st = h.state::<AppState>();
+        let cur = *st.bar.lock().unwrap();
+        let Some((sx, sy, bx, by)) = *st.drag.lock().unwrap() else {
+            return json!({ "x": cur.x, "y": cur.y });
+        };
+        #[cfg(target_os = "linux")]
+        {
+            if let Some((px, py)) = pointer_root() {
+                let (nx, ny) = clamp_snap(bx + px - sx, by + py - sy, cur.w, snap);
+                if let Some(win) = h.get_webview_window("bar") {
+                    if let Ok(gw) = win.gtk_window() {
+                        gw.move_(nx, ny);
+                    }
+                }
+                *st.bar.lock().unwrap() = Geom { x: nx, y: ny, w: cur.w };
+            }
+        }
+        if finish {
+            *st.drag.lock().unwrap() = None;
+        }
+        let g = *st.bar.lock().unwrap();
+        json!({ "x": g.x, "y": g.y })
+    })
 }
 
 #[tauri::command]
@@ -483,6 +615,7 @@ fn main() {
             hotkey: Mutex::new(String::new()),
             menu_hidden_at: Mutex::new(None),
             bar: Mutex::new(Geom::default()),
+            drag: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
             get_config,
@@ -495,6 +628,9 @@ fn main() {
             launch_app,
             path_info,
             place_bar,
+            bar_geom,
+            bar_drag_start,
+            bar_drag_move,
             toggle_menu,
             hide_menu,
             open_manager,
@@ -524,13 +660,14 @@ fn main() {
             let handle = app.handle().clone();
             if let Some(bar) = app.get_webview_window("bar") {
                 prepare_bar(&bar);
-                let right = setting_str(&cfg, "side", "left") == "right";
-                let pct = cfg
-                    .get("settings")
-                    .and_then(|s| s.get("widthPct"))
-                    .and_then(|v| v.as_f64())
-                    .unwrap_or(15.0);
-                place_bar_impl(&handle, right, pct);
+                let side = setting_str(&cfg, "side", "left");
+                let num = |k: &str| cfg.get("settings").and_then(|s| s.get(k)).and_then(|v| v.as_f64());
+                let pct = num("widthPct").unwrap_or(15.0);
+                let pos = match (num("posX"), num("posY")) {
+                    (Some(x), Some(y)) => Some((x as i32, y as i32)),
+                    _ => None,
+                };
+                place_bar_impl(&handle, side, pct, pos);
                 let _ = bar.show();
             }
             if let Some(m) = app.get_webview_window("menu") {

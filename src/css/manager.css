@@ -75,6 +75,8 @@ html, body { height: 100%; background: var(--bg); font-size: 14px; }
 .sidebtn i { position: absolute; bottom: 8px; width: 38%; height: 9px; border-radius: 4px; background: linear-gradient(180deg, #133068, #07122c); }
 .sidebtn[data-s=left] i { left: 8px; }
 .sidebtn[data-s=right] i { right: 8px; }
+.sidebtn[data-s=free] i { left: 31%; bottom: 26px; box-shadow: 0 0 0 2px rgba(79,140,255,.5); }
+.sidebtn[data-s=free] small { top: 8px; }
 .sidebtn small { position: absolute; left: 0; right: 0; top: 16px; text-align: center; font-size: 12.5px; }
 .keycap { min-width: 180px; width: auto; text-align: center; cursor: pointer; }
 .keycap.rec { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(61, 123, 255, .25); }

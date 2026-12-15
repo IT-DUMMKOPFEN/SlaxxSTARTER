@@ -5,7 +5,12 @@ export const HELP = {
 <p class="sub">So funktioniert SlaxxSTARTER – die Startleiste im Stil von Windows 95, im macOS-Look.</p>
 
 <h2>▭ Die Leiste</h2>
-<p>Die Leiste sitzt unten links oder unten rechts und ist etwa 15 % so breit wie der Bildschirm (einstellbar unter <i>Einstellungen</i>).</p>
+<p>Die Leiste ist etwa 15 % so breit wie der Bildschirm (einstellbar unter <i>Einstellungen</i>).</p>
+<ul>
+  <li><b>Verschieben:</b> Leiste einfach mit der Maus greifen (auch am Knopf) und an jede beliebige Stelle ziehen. Sie rastet an den Rändern ein – auch <b>ganz unten an der Bildschirmkante</b>, auf Höhe eines anderen Docks. <kbd>Umschalt</kbd> gedrückt halten = ohne Einrasten.</li>
+  <li>Die Position wird gespeichert. Feste Plätze „unten links“ / „unten rechts“ und „Position sperren“ gibt es unter <i>Einstellungen</i>.</li>
+  <li>Das Startmenü klappt über der Leiste auf – oder darunter, wenn die Leiste oben sitzt.</li>
+</ul>
 <ul>
   <li><b>SlaxxSTARTER</b> (links) öffnet das Startmenü. Rechtsklick darauf öffnet die Einstellungen.</li>
   <li><b>＋</b> (rechts) öffnet den App-Manager.</li>
@@ -41,7 +46,7 @@ export const HELP = {
 
 <h2>⚙ Einstellungen</h2>
 <ul>
-  <li>Position (unten links / unten rechts) und Breite der Leiste</li>
+  <li>Position (unten links / unten rechts / frei), Position sperren, Breite der Leiste</li>
   <li>Sprache, Tag-/Nachtmodus, Autostart, Tastenkürzel</li>
   <li>Sicherung als Datei und Zurücksetzen</li>
 </ul>
@@ -59,7 +64,12 @@ export const HELP = {
 <p class="sub">How SlaxxSTARTER works – a Windows-95-style start bar with a macOS look.</p>
 
 <h2>▭ The bar</h2>
-<p>The bar sits at the bottom left or bottom right and is about 15 % of the screen width (see <i>Settings</i>).</p>
+<p>The bar is about 15 % of the screen width (see <i>Settings</i>).</p>
+<ul>
+  <li><b>Move it:</b> grab the bar with the mouse (even on a button) and drag it anywhere. It snaps to the edges – including the <b>very bottom of the screen</b>, level with another dock. Hold <kbd>Shift</kbd> to move without snapping.</li>
+  <li>The position is saved. Fixed spots “bottom left” / “bottom right” and “Lock position” are in <i>Settings</i>.</li>
+  <li>The start menu opens above the bar – or below it when the bar sits at the top.</li>
+</ul>
 <ul>
   <li><b>SlaxxSTARTER</b> (left) opens the start menu. Right-click it for settings.</li>
   <li><b>＋</b> (right) opens the app manager.</li>
@@ -95,7 +105,7 @@ export const HELP = {
 
 <h2>⚙ Settings</h2>
 <ul>
-  <li>Bar position (bottom left / bottom right) and width</li>
+  <li>Bar position (bottom left / bottom right / free), lock position, width</li>
   <li>Language, day/night theme, autostart, shortcut</li>
   <li>Backup to a file and reset</li>
 </ul>
