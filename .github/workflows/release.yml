@@ -1,8 +1,12 @@
 name: Release (.deb + AppImage)
 
+# Jeder Push auf main baut die Pakete und aktualisiert das Release
+# für die Version aus src-tauri/tauri.conf.json (Tag v<Version> wird automatisch angelegt).
+# Neue Version = Versionsnummer in tauri.conf.json und Cargo.toml erhöhen.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 
 permissions:
@@ -31,6 +35,9 @@ jobs:
         with:
           workspaces: src-tauri
 
+      - name: Version lesen
+        run: echo "VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")" >> "$GITHUB_ENV"
+
       - name: Tauri-CLI
         run: npm install --no-audit --no-fund
 
@@ -50,13 +57,15 @@ jobs:
           path: dist/*
 
       - name: Release veröffentlichen
-        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          name: SlaxxSTARTER ${{ github.ref_name }}
+          tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: SlaxxSTARTER v${{ env.VERSION }}
+          make_latest: true
           files: dist/*
           body: |
-            ## SlaxxSTARTER ${{ github.ref_name }}
+            ## SlaxxSTARTER v${{ env.VERSION }}
 
             **Installation (empfohlen):** `.deb` herunterladen und doppelklicken – oder im Terminal:
             ```

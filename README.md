@@ -68,7 +68,7 @@ npm run dev      # zum Ausprobieren
 npm run build    # erzeugt .deb und AppImage in src-tauri/target/release/bundle/
 ```
 
-Ein neues Release entsteht automatisch, wenn ein Tag `v*` gepusht wird (GitHub Actions).
+Jeder Push auf `main` baut per GitHub Actions `.deb` und AppImage und legt sie im Release `v<Version>` ab. Für eine neue Version die Versionsnummer in `src-tauri/tauri.conf.json` und `src-tauri/Cargo.toml` erhöhen.
 
 ---
 
