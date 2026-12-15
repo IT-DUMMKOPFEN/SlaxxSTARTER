@@ -1,0 +1,80 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SlaxxSTARTER",
+  "mainBinaryName": "slaxxstarter",
+  "version": "0.1.0",
+  "identifier": "de.itdummkopfen.slaxxstarter",
+  "build": {
+    "frontendDist": "../src"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "dock",
+        "url": "dock.html",
+        "title": "SlaxxSTARTER Dock",
+        "width": 1200,
+        "height": 480,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": true,
+        "visible": false,
+        "shadow": false,
+        "focus": false
+      },
+      {
+        "label": "launchpad",
+        "url": "launchpad.html",
+        "title": "SlaxxSTARTER Launchpad",
+        "width": 1280,
+        "height": 800,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": true,
+        "visible": false,
+        "shadow": false
+      },
+      {
+        "label": "settings",
+        "url": "settings.html",
+        "title": "SlaxxSTARTER",
+        "width": 1020,
+        "height": 720,
+        "minWidth": 820,
+        "minHeight": 560,
+        "visible": false,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "appimage"],
+    "publisher": "IT-Dummkopfen",
+    "copyright": "© 2026 IT-Dummkopfen",
+    "category": "Utility",
+    "shortDescription": "App-Starter mit Dock und Launchpad für Linux Mint",
+    "longDescription": "SlaxxSTARTER ist ein App-Starter im Stil von macOS für Linux Mint: ein Dock mit Lupen-Effekt und Kategorie-Stapeln sowie ein Launchpad mit eigenen Kategorien. Apps lassen sich hinzufügen, ändern, löschen und per Ziehen umsortieren.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/64x64.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png"
+    ],
+    "linux": {
+      "deb": {
+        "depends": ["wmctrl"],
+        "section": "utils"
+      }
+    }
+  }
+}
