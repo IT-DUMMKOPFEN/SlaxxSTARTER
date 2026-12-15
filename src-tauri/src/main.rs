@@ -38,7 +38,7 @@ struct AppState {
     menu_hidden_at: Mutex<Option<Instant>>,
     bar: Mutex<Geom>,
     /// Beim Ziehen: Mausposition und Leistenposition beim Start
-    drag: Mutex<Option<(i32, i32, i32, i32)>>,
+    drag: Mutex<Option<(i32, i32, i32, i32, bool)>>,
 }
 
 // ---------------------------------------------------------------- Konfiguration
@@ -428,6 +428,99 @@ fn bar_geom(state: tauri::State<AppState>) -> Value {
     json!({ "x": g.x, "y": g.y, "w": g.w, "h": BAR_H })
 }
 
+/// Liegt die Leiste außerhalb des Arbeitsbereichs (z. B. auf einer Cinnamon-Leiste)?
+/// Dort fängt Cinnamon alle Mausklicks ab – dann fragen wir die Maus selbst ab.
+#[cfg(target_os = "linux")]
+fn bar_blocked(g: &Geom) -> bool {
+    let Some(mon) = monitor_at(g.x + g.w / 2, g.y + BAR_H / 2) else { return false };
+    let wa = mon.workarea();
+    g.y < wa.y() || g.y + BAR_H > wa.y() + wa.height() || g.x < wa.x() || g.x + g.w > wa.x() + wa.width()
+}
+
+/// Maus-Abfrage (60×/s) für den Fall, dass die Leiste keine Mausereignisse bekommt.
+#[cfg(target_os = "linux")]
+fn start_pointer_poller(app: AppHandle) {
+    use gtk::gdk::ModifierType;
+    use gtk::glib;
+    let mut pressed = false;
+    let mut prev_down = true;
+    let mut inside_prev = false;
+    let mut last = (i32::MIN, i32::MIN);
+    glib::timeout_add_local_full(Duration::from_millis(8), glib::Priority::HIGH, move || {
+        let st = app.state::<AppState>();
+        let g = *st.bar.lock().unwrap();
+        let dragging = *st.drag.lock().unwrap();
+        if let Some((sx, sy, bx, by, true)) = dragging {
+            if let (Some(display), Some(root)) = (gtk::gdk::Display::default(), gtk::gdk::Screen::default().and_then(|s| s.root_window())) {
+                if let Some(ptr) = display.default_seat().and_then(|s| s.pointer()) {
+                    let (_, x, y, mask) = root.device_position(&ptr);
+                    let snap = !mask.contains(ModifierType::SHIFT_MASK);
+                    let (nx, ny) = clamp_snap(bx + x - sx, by + y - sy, g.w, snap);
+                    if std::env::var_os("SLAXX_DEBUG").is_some() { eprintln!("drag ptr {x},{y} -> {nx},{ny} btn={}", mask.contains(ModifierType::BUTTON1_MASK)); }
+                    if (nx, ny) != (g.x, g.y) {
+                        if let Some(win) = app.get_webview_window("bar") {
+                            if let Ok(gw) = win.gtk_window() {
+                                gw.move_(nx, ny);
+                            }
+                        }
+                        *st.bar.lock().unwrap() = Geom { x: nx, y: ny, w: g.w };
+                    }
+                    if !mask.contains(ModifierType::BUTTON1_MASK) {
+                        *st.drag.lock().unwrap() = None;
+                        pressed = false;
+                        prev_down = false;
+                        let _ = app.emit_to("bar", "bar-drag-end", json!({ "x": nx, "y": ny }));
+                    }
+                }
+            }
+            return glib::ControlFlow::Continue;
+        }
+        // nur abfragen, wenn die Leiste im gesperrten Bereich liegt (oder gerade gedrückt ist)
+        if !pressed && !bar_blocked(&g) {
+            inside_prev = false;
+            prev_down = true;
+            return glib::ControlFlow::Continue;
+        }
+        let Some(display) = gtk::gdk::Display::default() else { return glib::ControlFlow::Continue };
+        let Some(ptr) = display.default_seat().and_then(|s| s.pointer()) else { return glib::ControlFlow::Continue };
+        let Some(root) = gtk::gdk::Screen::default().and_then(|s| s.root_window()) else { return glib::ControlFlow::Continue };
+        let (_, x, y, mask) = root.device_position(&ptr);
+        let down = mask.contains(ModifierType::BUTTON1_MASK);
+        let inside = g.w > 0 && x >= g.x && x < g.x + g.w && y >= g.y && y < g.y + BAR_H;
+        let emit = |kind: &str| {
+            if std::env::var_os("SLAXX_DEBUG").is_some() { eprintln!("ext {kind} {x} {y}"); }
+            let _ = app.emit_to("bar", "ext-pointer", json!({ "type": kind, "x": x - g.x, "y": y - g.y, "rx": x, "ry": y }));
+        };
+        if pressed {
+            if (x, y) != last {
+                emit("move");
+            }
+            if !down {
+                pressed = false;
+                emit("up");
+            }
+        } else if down && !prev_down && (inside || inside_prev) {
+            // auch erkennen, wenn die Maus direkt nach dem Drücken schon losgefahren ist
+            pressed = true;
+            // Startpunkt sofort merken (der Umweg über die Oberfläche wäre zu langsam)
+            let (px, py) = if inside { (x, y) } else { last };
+            *st.drag.lock().unwrap() = Some((px, py, g.x, g.y, false));
+            emit("down");
+            emit("move");
+        } else if inside {
+            if (x, y) != last || !inside_prev {
+                emit("move");
+            }
+        } else if inside_prev {
+            emit("leave");
+        }
+        prev_down = down;
+        inside_prev = inside;
+        last = (x, y);
+        glib::ControlFlow::Continue
+    });
+}
+
 #[cfg(target_os = "linux")]
 fn pointer_root() -> Option<(i32, i32)> {
     let display = gtk::gdk::Display::default()?;
@@ -449,43 +542,40 @@ fn on_main<T: Send + 'static>(app: &AppHandle, f: impl FnOnce(&AppHandle) -> T +
 
 /// Ziehen beginnen: Mausposition und Leistenposition merken.
 #[tauri::command]
-async fn bar_drag_start(app: AppHandle) -> Result<(), String> {
-    on_main(&app, |h| {
+async fn bar_drag_start(app: AppHandle, force: Option<bool>, cx: Option<f64>, cy: Option<f64>) -> Result<(), String> {
+    on_main(&app, move |h| {
         #[cfg(target_os = "linux")]
-        if let Some((px, py)) = pointer_root() {
+        {
+            let g0 = *h.state::<AppState>().bar.lock().unwrap();
+            // Klickposition in der Leiste + Leistenposition = exakter Startpunkt
+            let start = match (cx, cy) {
+                (Some(cx), Some(cy)) => Some((g0.x + cx.round() as i32, g0.y + cy.round() as i32)),
+                _ => pointer_root(),
+            };
+            let Some((px, py)) = start else { return };
+            // bei abgefragten Klicks hat die Maus-Abfrage den Startpunkt schon gesetzt
+            if !force.unwrap_or(true) && h.state::<AppState>().drag.lock().unwrap().is_some() {
+                return;
+            }
             let g = *h.state::<AppState>().bar.lock().unwrap();
-            *h.state::<AppState>().drag.lock().unwrap() = Some((px, py, g.x, g.y));
+            *h.state::<AppState>().drag.lock().unwrap() = Some((px, py, g.x, g.y, false));
         }
     })
 }
 
-/// Leiste der Maus folgen lassen; liefert die tatsächliche (eingerastete) Position.
+/// Ziehen abbrechen (kurzer Klick ohne Bewegung).
 #[tauri::command]
-async fn bar_drag_move(app: AppHandle, snap: bool, finish: bool) -> Result<Value, String> {
-    on_main(&app, move |h| {
-        let st = h.state::<AppState>();
-        let cur = *st.bar.lock().unwrap();
-        let Some((sx, sy, bx, by)) = *st.drag.lock().unwrap() else {
-            return json!({ "x": cur.x, "y": cur.y });
-        };
-        #[cfg(target_os = "linux")]
-        {
-            if let Some((px, py)) = pointer_root() {
-                let (nx, ny) = clamp_snap(bx + px - sx, by + py - sy, cur.w, snap);
-                if let Some(win) = h.get_webview_window("bar") {
-                    if let Ok(gw) = win.gtk_window() {
-                        gw.move_(nx, ny);
-                    }
-                }
-                *st.bar.lock().unwrap() = Geom { x: nx, y: ny, w: cur.w };
-            }
-        }
-        if finish {
-            *st.drag.lock().unwrap() = None;
-        }
-        let g = *st.bar.lock().unwrap();
-        json!({ "x": g.x, "y": g.y })
-    })
+fn bar_drag_cancel(state: tauri::State<AppState>) {
+    *state.drag.lock().unwrap() = None;
+}
+
+/// Ziehen aktivieren: ab jetzt führt die Maus-Abfrage die Leiste selbst nach,
+/// bis die Maustaste losgelassen wird (funktioniert auch über Cinnamon-Leisten).
+#[tauri::command]
+fn bar_drag_activate(state: tauri::State<AppState>) {
+    if let Some(d) = state.drag.lock().unwrap().as_mut() {
+        d.4 = true;
+    }
 }
 
 #[tauri::command]
@@ -630,7 +720,8 @@ fn main() {
             place_bar,
             bar_geom,
             bar_drag_start,
-            bar_drag_move,
+            bar_drag_activate,
+            bar_drag_cancel,
             toggle_menu,
             hide_menu,
             open_manager,
@@ -673,6 +764,8 @@ fn main() {
             if let Some(m) = app.get_webview_window("menu") {
                 prepare_popup(&m);
             }
+            #[cfg(target_os = "linux")]
+            start_pointer_poller(handle.clone());
             let lang = if cfg.is_null() { "de".to_string() } else { lang_of(&cfg) };
             if let Err(e) = setup_tray(&handle, &lang) {
                 eprintln!("Tray-Symbol nicht verfügbar: {e}");

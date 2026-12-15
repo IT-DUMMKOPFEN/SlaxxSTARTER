@@ -55,6 +55,7 @@ export const HELP = {
 <ul>
   <li><b>Symbol fehlt:</b> <i>Einstellungen → Symbole neu einlesen</i> oder in der App ein eigenes Bild wählen.</li>
   <li><b>Leiste an falscher Stelle:</b> SlaxxSTARTER richtet sich nach dem Hauptbildschirm. Nach einem Wechsel von Auflösung oder Monitor einmal die Position in den Einstellungen umschalten.</li>
+  <li><b>Leiste auf einer Cinnamon-Leiste:</b> Cinnamon fängt dort alle Mausklicks ab. SlaxxSTARTER erkennt das und fragt die Maus dann selbst ab – Klicken und Ziehen funktionieren trotzdem. Ein Rechtsklick öffnet dort allerdings das Menü der Cinnamon-Leiste.</li>
   <li><b>Startet ein Programm nicht?</b> Im Manager mit ▶ testen und den Befehl prüfen.</li>
   <li>Die Einstellungen liegen in <code>~/.config/slaxxstarter/config.json</code>.</li>
 </ul>
@@ -114,6 +115,7 @@ export const HELP = {
 <ul>
   <li><b>Missing icon:</b> <i>Settings → Reload icons</i>, or choose your own picture.</li>
   <li><b>Bar in the wrong place:</b> SlaxxSTARTER uses the primary monitor. After changing resolution or monitor, toggle the position once in Settings.</li>
+  <li><b>Bar on top of a Cinnamon panel:</b> Cinnamon catches all mouse clicks there. SlaxxSTARTER detects this and reads the mouse itself – clicking and dragging still work. A right-click there opens the Cinnamon panel menu, though.</li>
   <li><b>A program does not start?</b> Test it with ▶ in the manager and check the command.</li>
   <li>Settings live in <code>~/.config/slaxxstarter/config.json</code>.</li>
 </ul>

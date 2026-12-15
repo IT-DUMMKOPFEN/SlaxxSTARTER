@@ -1,6 +1,6 @@
 [package]
 name = "slaxxstarter"
-version = "0.2.1"
+version = "0.2.2"
 description = "SlaxxSTARTER – App-Starter (Dock + Launchpad) für Linux Mint"
 authors = ["IT-Dummkopfen"]
 license = "MIT"
