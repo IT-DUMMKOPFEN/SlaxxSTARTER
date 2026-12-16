@@ -69,6 +69,19 @@ export const STR = {
     'info.license': 'Lizenz', 'info.tech': 'Technik', 'info.config': 'Einstellungsdatei',
     'info.counts': 'Bestand', 'info.countsVal': '{a} Apps in {c} Kategorien',
     'info.family': 'Teil der Slaxx-Familie – zusammen mit SlaxxCUT, SlaxxPAINT, SlaxxREC und Co.',
+
+    // macOS-Varianten
+    'imp.title@mac': 'Apps aus dem Programme-Ordner hinzufügen',
+    'imp.hint@mac': 'Alle Programme aus „Programme“ (und „Dienstprogramme“), die noch nicht in SlaxxSTARTER sind. Hake an, was in die Kategorie soll.',
+    'mgr.import@mac': 'Aus Programme-Ordner hinzufügen…',
+    'mgr.dropHint@mac': 'Apps aus dem Finder oder Programme-Ordner hierher ziehen – oder direkt auf eine Kategorie links.',
+    'mgr.emptyCat@mac': 'In „{cat}“ liegen noch keine Programme. Klick auf „Aus Programme-Ordner hinzufügen…“ oder zieh Apps aus dem Finder hierher.',
+    'app.execPh@mac': "z. B. open -a 'VICE' oder /pfad/zu/skript.sh",
+    'app.iconPh@mac': 'Pfad zu einem Bild (PNG, SVG oder .icns)',
+    'app.iconHint@mac': 'Ein PNG, SVG oder .icns-Symbol. Klick auf das Bild öffnet die Auswahl.',
+    'set.rescanIconsDesc@mac': 'Zwischengespeicherte App-Symbole neu laden',
+    'info.tagline@mac': 'Startleiste mit Startmenü und Kategorien für macOS',
+    'set.autostartDesc@mac': 'SlaxxSTARTER startet automatisch nach der Anmeldung (LaunchAgent)',
   },
   en: {
     'btn.ok': 'OK', 'btn.cancel': 'Cancel', 'btn.save': 'Save', 'btn.delete': 'Delete',
@@ -139,5 +152,18 @@ export const STR = {
     'info.license': 'Licence', 'info.tech': 'Technology', 'info.config': 'Settings file',
     'info.counts': 'Contents', 'info.countsVal': '{a} apps in {c} categories',
     'info.family': 'Part of the Slaxx family – together with SlaxxCUT, SlaxxPAINT, SlaxxREC and friends.',
+
+    // macOS variants
+    'imp.title@mac': 'Add apps from the Applications folder',
+    'imp.hint@mac': 'All programs in “Applications” (and “Utilities”) that are not in SlaxxSTARTER yet. Tick what should go into the category.',
+    'mgr.import@mac': 'Add from Applications…',
+    'mgr.dropHint@mac': 'Drag apps from the Finder or the Applications folder here – or straight onto a category on the left.',
+    'mgr.emptyCat@mac': 'There are no programs in “{cat}” yet. Click “Add from Applications…” or drag apps from the Finder here.',
+    'app.execPh@mac': "e.g. open -a 'VICE' or /path/to/script.sh",
+    'app.iconPh@mac': 'Path to an image (PNG, SVG or .icns)',
+    'app.iconHint@mac': 'A PNG, SVG or .icns icon. Click the picture to choose.',
+    'set.rescanIconsDesc@mac': 'Reload cached app icons',
+    'info.tagline@mac': 'Start bar with start menu and categories for macOS',
+    'set.autostartDesc@mac': 'SlaxxSTARTER starts automatically after login (LaunchAgent)',
   },
 };

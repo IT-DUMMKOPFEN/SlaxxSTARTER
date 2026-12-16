@@ -1,4 +1,4 @@
-name: Release (.deb + AppImage)
+name: Release (Linux + macOS)
 
 # Jeder Push auf main baut die Pakete und aktualisiert das Release
 # für die Version aus src-tauri/tauri.conf.json (Tag v<Version> wird automatisch angelegt).
@@ -18,44 +18,79 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-
       - name: Systempakete
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
             libayatana-appindicator3-dev patchelf file
-
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-
       - uses: dtolnay/rust-toolchain@stable
-
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-
-      - name: Version lesen
-        run: echo "VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")" >> "$GITHUB_ENV"
-
-      - name: Tauri-CLI
-        run: npm install --no-audit --no-fund
-
+      - run: npm install --no-audit --no-fund
       - name: Bauen
         run: npx tauri build --bundles deb,appimage
-
       - name: Dateien sammeln
         run: |
           mkdir -p dist
           cp src-tauri/target/release/bundle/deb/*.deb dist/
           cp src-tauri/target/release/bundle/appimage/*.AppImage dist/
           ls -la dist
-
       - uses: actions/upload-artifact@v4
         with:
-          name: SlaxxSTARTER-linux
+          name: linux
           path: dist/*
 
+  macos:
+    # Apple Silicon (arm64)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm install --no-audit --no-fund
+      - name: Bauen
+        shell: bash
+        run: |
+          set -o pipefail
+          npx tauri build --bundles app,dmg 2>&1 | tee build.log
+      - name: Build-Fehler anzeigen
+        if: failure()
+        shell: bash
+        run: |
+          msg=$(grep -E -A8 '^(error|warning: unused)' build.log | head -150 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=macOS-Build::${msg:-$(tail -40 build.log | awk '{printf "%s%%0A", $0}')}"
+      - name: Dateien sammeln
+        run: |
+          mkdir -p dist
+          cp src-tauri/target/release/bundle/dmg/*.dmg dist/
+          (cd src-tauri/target/release/bundle/macos && ditto -c -k --keepParent SlaxxSTARTER.app ../../../../../dist/SlaxxSTARTER_macOS_AppleSilicon.app.zip)
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*
+
+  release:
+    needs: [linux, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version lesen
+        run: echo "VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: ls -la dist
       - name: Release veröffentlichen
         uses: softprops/action-gh-release@v2
         with:
@@ -67,13 +102,21 @@ jobs:
           body: |
             ## SlaxxSTARTER v${{ env.VERSION }}
 
+            ### Linux Mint
             **Installation (empfohlen):** `.deb` herunterladen und doppelklicken – oder im Terminal:
             ```
             sudo apt install ./SlaxxSTARTER_*_amd64.deb
             ```
-            **Ohne Installation:** `.AppImage` herunterladen, Rechtsklick → Eigenschaften → Rechte → „Als Programm ausführen“, dann doppelklicken.
-            Für die Anzeige laufender Apps braucht das AppImage `wmctrl` (`sudo apt install wmctrl`, bei Linux Mint meist schon da).
+            **Ohne Installation:** `.AppImage` herunterladen, ausführbar machen und starten.
+
+            ### macOS (Apple Silicon – M1/M2/M3/M4)
+            1. `SlaxxSTARTER_*_aarch64.dmg` herunterladen, öffnen und **SlaxxSTARTER** in **Programme** ziehen.
+            2. Die App ist nicht von Apple beglaubigt. Beim ersten Start daher einmal im Terminal:
+               ```
+               xattr -cr /Applications/SlaxxSTARTER.app
+               ```
+               danach normal starten (oder: Rechtsklick → Öffnen → Öffnen).
 
             ---
-            **Install (recommended):** download the `.deb` and double-click it, or run `sudo apt install ./SlaxxSTARTER_*_amd64.deb`.
-            **Portable:** download the `.AppImage`, make it executable and run it.
+            **Linux:** install the `.deb` (recommended) or run the `.AppImage`.
+            **macOS (Apple Silicon):** open the `.dmg`, drag SlaxxSTARTER to Applications, then run `xattr -cr /Applications/SlaxxSTARTER.app` once (the app is not notarized).

@@ -40,6 +40,32 @@ pub fn strip_field_codes(exec: &str) -> String {
 }
 
 pub fn launch(desktop: Option<String>, exec: String, terminal: bool) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        // .app-Bundle direkt öffnen
+        if let Some(d) = desktop.as_ref().filter(|d| d.trim_end_matches('/').ends_with(".app") && Path::new(d).exists()) {
+            let mut c = Command::new("/usr/bin/open");
+            c.arg(d);
+            return spawn_detached(c);
+        }
+        let cmdline = strip_field_codes(&exec);
+        if cmdline.is_empty() {
+            return Err("Kein Befehl angegeben".into());
+        }
+        if terminal {
+            let script = format!(
+                "tell application \"Terminal\"\nactivate\ndo script \"{}\"\nend tell",
+                cmdline.replace('\\', "\\\\").replace('"', "\\\"")
+            );
+            let mut c = Command::new("/usr/bin/osascript");
+            c.arg("-e").arg(script);
+            return spawn_detached(c);
+        }
+        let mut c = Command::new("/bin/sh");
+        c.arg("-c").arg(format!("({cmdline}) >/dev/null 2>&1 &"));
+        return spawn_detached(c);
+    }
+    #[allow(unreachable_code)]
     if let Some(d) = desktop.filter(|d| !d.is_empty() && Path::new(d).is_file()) {
         if in_path("gio") {
             let mut c = Command::new("gio");
@@ -77,6 +103,37 @@ pub fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
+#[cfg(target_os = "macos")]
+fn launch_agent() -> std::path::PathBuf {
+    home().join("Library/LaunchAgents/de.itdummkopfen.slaxxstarter.plist")
+}
+
+#[cfg(target_os = "macos")]
+pub fn set_autostart(enable: bool) -> Result<(), String> {
+    let file = launch_agent();
+    if !enable {
+        if file.exists() {
+            fs::remove_file(&file).map_err(|e| e.to_string())?;
+        }
+        return Ok(());
+    }
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let exe = std::env::current_exe().map(|p| p.to_string_lossy().to_string()).map_err(|e| e.to_string())?;
+    let esc = exe.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let content = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n<key>Label</key><string>de.itdummkopfen.slaxxstarter</string>\n<key>ProgramArguments</key><array><string>{esc}</string></array>\n<key>RunAtLoad</key><true/>\n</dict></plist>\n"
+    );
+    fs::write(&file, content).map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "macos")]
+pub fn autostart_enabled() -> bool {
+    launch_agent().exists()
+}
+
+#[cfg(not(target_os = "macos"))]
 pub fn set_autostart(enable: bool) -> Result<(), String> {
     let dir = home().join(".config/autostart");
     let file = dir.join("slaxxstarter.desktop");
@@ -98,6 +155,7 @@ pub fn set_autostart(enable: bool) -> Result<(), String> {
     fs::write(&file, content).map_err(|e| e.to_string())
 }
 
+#[cfg(not(target_os = "macos"))]
 pub fn autostart_enabled() -> bool {
     home().join(".config/autostart/slaxxstarter.desktop").exists()
 }

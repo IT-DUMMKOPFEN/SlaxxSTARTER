@@ -195,7 +195,40 @@ pub fn lookup(name: &str) -> Option<PathBuf> {
         .cloned()
 }
 
+/// macOS: .icns mit „sips“ in ein PNG (128 px) umwandeln und zwischenspeichern.
+#[cfg(target_os = "macos")]
+fn icns_to_png(path: &Path) -> Option<PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    path.hash(&mut h);
+    if let Ok(m) = fs::metadata(path) {
+        if let Ok(t) = m.modified() {
+            t.hash(&mut h);
+        }
+    }
+    let dir = home().join("Library/Caches/slaxxstarter/icons");
+    let out = dir.join(format!("{:016x}.png", h.finish()));
+    if out.is_file() {
+        return Some(out);
+    }
+    fs::create_dir_all(&dir).ok()?;
+    let ok = Command::new("/usr/bin/sips")
+        .args(["-s", "format", "png", "-Z", "128"])
+        .arg(path)
+        .arg("--out")
+        .arg(&out)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false);
+    if ok && out.is_file() { Some(out) } else { None }
+}
+
 pub fn data_url(path: &Path) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    if path.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("icns")).unwrap_or(false) {
+        let png = icns_to_png(path)?;
+        return data_url(&png);
+    }
     let bytes = fs::read(path).ok()?;
     if bytes.len() > 4 * 1024 * 1024 {
         return None;

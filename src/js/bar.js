@@ -89,13 +89,27 @@ bar.addEventListener('pointerdown', e => {
   beginPress(e.clientX, e.clientY, e.target.closest('button'), false, e.clientX, e.clientY);
   press.pointerId = e.pointerId;
 });
+let following = false;
 window.addEventListener('pointermove', e => {
-  if (press && !press.ext) { lastReal = Date.now(); movePress(e.clientX, e.clientY); }
-});
-function realUp() {
   if (!press || press.ext) return;
   lastReal = Date.now();
-  if (endPress()) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 250); }
+  movePress(e.clientX, e.clientY);
+  // macOS: Leiste der Maus nachführen (unter Linux erledigt das der Rust-Teil allein)
+  if (press.active && !following) {
+    following = true;
+    const snap = !e.shiftKey;
+    requestAnimationFrame(() => {
+      invoke('bar_drag_follow', { snap }).catch(() => {}).finally(() => { following = false; });
+    });
+  }
+});
+function realUp(e) {
+  if (!press || press.ext) return;
+  lastReal = Date.now();
+  const d = press;
+  if (endPress()) {
+    // macOS: Ziehen abschließen (Linux: meldet die Maus-Abfrage selbst)
+    d.started.then(() => invoke('bar_drag_finish', { snap: !(e && e.shiftKey) })).catch(() => {}); suppressClick = true; setTimeout(() => { suppressClick = false; }, 250); }
 }
 window.addEventListener('pointerup', realUp);
 window.addEventListener('pointercancel', realUp);

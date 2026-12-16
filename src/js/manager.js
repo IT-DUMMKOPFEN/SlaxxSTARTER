@@ -2,7 +2,7 @@
 import {
   invoke, listen, currentWebview, loadConfig, saveConfig, onConfigChanged, setLang, t, esc, applyTheme, setIcon,
   translateDom, catById, appsIn, catBadge, deleteApp, deleteCategory, addCategory, moveApp, moveAppToCategory,
-  addPathsToConfig, toast, debounce, normalizeConfig, buildFirstRunConfig, clearIconCache, getLang, launchApp,
+  addPathsToConfig, toast, debounce, normalizeConfig, buildFirstRunConfig, clearIconCache, getLang, launchApp, OS,
 } from './common.js';
 import { appEditor, importDialog, confirmDialog, categoryDialog, pickFile } from './dialogs.js';
 import { HELP } from './help.js';
@@ -323,7 +323,21 @@ async function pageSettings() {
 
 // ------------------------------------------------------------ Hilfe & Info
 
-function pageHelp() { main.innerHTML = `<div class="help">${HELP[getLang()] || HELP.de}</div>`; }
+function pageHelp() {
+  let h = HELP[getLang()] || HELP.de;
+  if (OS === 'macos') {
+    // Hilfe an macOS anpassen
+    h = h.replace(/<li><b>(Leiste auf einer Cinnamon-Leiste|Bar on top of a Cinnamon panel):.*?<\/li>/s, '')
+      .replace(/Programme aus dem Mint-Menü, <code>\.desktop<\/code>-Dateien, AppImages oder Skripte aus Nemo/g, 'Apps aus dem Finder oder dem Programme-Ordner, Skripte oder Ordner')
+      .replace(/programs from the Mint menu, <code>\.desktop<\/code> files, AppImages or scripts from Nemo/g, 'apps from the Finder or the Applications folder, scripts or folders')
+      .replace(/„Aus Mint-Menü hinzufügen…“/g, '„Aus Programme-Ordner hinzufügen…“').replace(/“Add from Mint menu…”/g, '“Add from Applications…”')
+      .replace(/alle installierten Programme stehen zum Anhaken bereit/g, 'alle Programme aus „Programme“ stehen zum Anhaken bereit')
+      .replace(/all installed programs are listed to tick/g, 'all apps from “Applications” are listed to tick')
+      .replace(/Strg<\/kbd>\+<kbd>Alt/g, 'ctrl</kbd>+<kbd>option').replace(/Ctrl<\/kbd>\+<kbd>Alt/g, 'control</kbd>+<kbd>option')
+      .replace(/Leertaste/g, 'Leertaste').replace(/<code>~\/\.config\/slaxxstarter\/config\.json<\/code>/g, '<code>~/.config/slaxxstarter/config.json</code>');
+  }
+  main.innerHTML = `<div class="help">${h}</div>`;
+}
 
 function pageInfo() {
   main.innerHTML = `<div class="info">
@@ -335,7 +349,7 @@ function pageInfo() {
       <div class="kv"><span>${esc(t('info.author'))}</span><span>IT-Dummkopfen</span></div>
       <div class="kv"><span>GitHub</span><span><a id="gh">github.com/IT-DUMMKOPFEN/SlaxxSTARTER</a></span></div>
       <div class="kv"><span>${esc(t('info.license'))}</span><span>MIT</span></div>
-      <div class="kv"><span>${esc(t('info.tech'))}</span><span>Tauri 2 · Rust · WebKitGTK</span></div>
+      <div class="kv"><span>${esc(t('info.tech'))}</span><span>Tauri 2 · Rust · ${OS === 'macos' ? 'WebKit (macOS)' : 'WebKitGTK'}</span></div>
       <div class="kv"><span>${esc(t('info.config'))}</span><span>${esc(info.configPath || '')}</span></div>
       <div class="kv"><span>${esc(t('info.counts'))}</span><span>${esc(t('info.countsVal', { a: cfg.apps.length, c: cfg.categories.length }))}</span></div>
     </div>

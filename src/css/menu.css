@@ -12,7 +12,7 @@ body.show #menu { opacity: 1; transform: none; }
 .banner { width: 40px; flex: none; position: relative; border-right: 1px solid rgba(150, 185, 255, .3); }
 .banner .vt {
   position: absolute; left: 0; right: 0; bottom: 14px; writing-mode: vertical-rl; transform: rotate(180deg);
-  display: flex; align-items: center; white-space: nowrap; color: #fff; font-family: "Montserrat", "Ubuntu", var(--font); font-size: 20px; letter-spacing: .5px;
+  display: flex; align-items: center; white-space: nowrap; color: #fff; font-family: "Montserrat", "Avenir Next", "Ubuntu", var(--font); font-size: 20px; letter-spacing: .5px;
   text-shadow: 0 1px 4px rgba(0, 10, 40, .7);
 }
 .banner .vt span { font-weight: 400; }

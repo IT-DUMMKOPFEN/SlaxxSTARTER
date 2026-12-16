@@ -26,7 +26,7 @@ html, body { background: transparent !important; width: 100vw; height: 100vh; ov
 }
 #start { padding: 0 13px 0 6px; gap: 6px; min-width: 0; }
 #start .moon { width: 28px; height: 28px; flex: none; }
-#start .label { font-family: "Montserrat", "Ubuntu", var(--font); font-size: 15px; letter-spacing: .2px; white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 10, 40, .6); }
+#start .label { font-family: "Montserrat", "Avenir Next", "Ubuntu", var(--font); font-size: 15px; letter-spacing: .2px; white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 10, 40, .6); }
 #start .s1 { font-weight: 400; }
 #start .s2 { font-weight: 800; }
 #plus { width: 38px; justify-content: center; flex: none; }

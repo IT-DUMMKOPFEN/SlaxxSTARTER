@@ -199,7 +199,7 @@ export function importDialog(cfg, opts = {}) {
     let list = [];
     try { list = await invoke('list_desktop_apps', { lang: getLang() }); } catch { list = []; }
     const have = new Set(cfg.apps.map(a => a.desktopId).filter(Boolean));
-    list = list.filter(d => !have.has(d.id) && d.id !== 'SlaxxSTARTER.desktop');
+    list = list.filter(d => !have.has(d.id) && d.id !== 'SlaxxSTARTER.desktop' && d.id !== 'de.itdummkopfen.slaxxstarter');
     const sel = new Set();
     const count = () => { $('#icount').textContent = t('imp.selected', { n: sel.size }); };
     let shown = [];

@@ -12,13 +12,28 @@ export const myLabel = currentWindow.label;
 
 let lang = 'de';
 export function getLang() { return lang; }
+
+// Betriebssystem ('linux' | 'macos') – für passende Texte und Befehle
+export let OS = 'linux';
+let platformPromise = null;
+export function platform() {
+  if (!platformPromise) {
+    platformPromise = invoke('app_info').then(i => {
+      OS = i.os === 'macos' ? 'macos' : 'linux';
+      document.documentElement.dataset.os = OS;
+      return i;
+    }).catch(() => ({}));
+  }
+  return platformPromise;
+}
 export function setLang(l) {
   lang = l === 'en' ? 'en' : 'de';
   document.documentElement.lang = lang;
   translateDom();
 }
 export function t(key, vars) {
-  let s = (STR[lang] && STR[lang][key]) ?? STR.de[key] ?? key;
+  const mac = OS === 'macos' ? key + '@mac' : null;
+  let s = (mac && ((STR[lang] && STR[lang][mac]) ?? STR.de[mac])) ?? (STR[lang] && STR[lang][key]) ?? STR.de[key] ?? key;
   if (vars) for (const k of Object.keys(vars)) s = s.split('{' + k + '}').join(vars[k]);
   return s;
 }
@@ -77,7 +92,7 @@ export function guessCategory(cfg, fdCats, name = '') {
 }
 
 export async function buildFirstRunConfig() {
-  const sys = await invoke('app_info').then(i => i.lang || '').catch(() => '');
+  const sys = await platform().then(i => i.lang || '');
   const l = (sys || navigator.language || 'de').toLowerCase().startsWith('de') ? 'de' : 'en';
   return {
     version: 2,
@@ -99,6 +114,7 @@ export function normalizeConfig(c) {
 }
 
 export async function loadConfig() {
+  await platform();
   let c = await invoke('get_config');
   if (!c) c = await invoke('init_config', { config: await buildFirstRunConfig() });
   return normalizeConfig(c);
@@ -201,9 +217,11 @@ export async function launchApp(app) {
 
 export async function appsFromPaths(paths) {
   const out = [];
-  for (const p of paths || []) {
-    if (!p) continue;
-    if (p.endsWith('.desktop')) {
+  const opener = OS === 'macos' ? 'open ' : 'xdg-open ';
+  for (const raw of paths || []) {
+    if (!raw) continue;
+    const p = raw.replace(/\/+$/, '');
+    if (p.endsWith('.desktop') || (OS === 'macos' && p.endsWith('.app'))) {
       const d = await invoke('read_desktop_file', { path: p, lang }).catch(() => null);
       if (d) out.push(appFromDesktop(d));
       continue;
@@ -211,9 +229,9 @@ export async function appsFromPaths(paths) {
     const info = await invoke('path_info', { path: p }).catch(() => null);
     if (!info || !info.exists) continue;
     const q = "'" + p.replace(/'/g, "'\\''") + "'";
-    if (info.isDir) out.push(appFromDesktop({ name: info.name, exec: 'xdg-open ' + q, icon: 'folder' }));
+    if (info.isDir) out.push(appFromDesktop({ name: info.name, exec: opener + q, icon: 'folder' }));
     else if (info.executable || /\.appimage$/i.test(p)) out.push(appFromDesktop({ name: info.stem.replace(/[-_.]x86_64$/i, ''), exec: q, icon: 'application-x-executable' }));
-    else out.push(appFromDesktop({ name: info.name, exec: 'xdg-open ' + q, icon: 'text-x-generic' }));
+    else out.push(appFromDesktop({ name: info.name, exec: opener + q, icon: 'text-x-generic' }));
   }
   return out;
 }

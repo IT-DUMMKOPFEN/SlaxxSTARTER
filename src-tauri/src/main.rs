@@ -1,8 +1,10 @@
-// SlaxxSTARTER – Startleiste mit Startmenü für Linux Mint
+// SlaxxSTARTER – Startleiste mit Startmenü für Linux Mint und macOS
 // © 2026 IT-Dummkopfen – MIT-Lizenz
 
 mod desktop;
 mod icons;
+#[cfg(target_os = "macos")]
+mod macapps;
 mod system;
 
 use serde_json::{json, Value};
@@ -90,6 +92,102 @@ fn lang_of(cfg: &Value) -> String {
 
 // ---------------------------------------------------------------- Fenster
 
+/// Rechteck in logischen Pixeln
+#[derive(Clone, Copy, Debug)]
+struct Rect {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+}
+
+/// Position begrenzen und an Rändern einrasten (g = ganzer Bildschirm, wa = Arbeitsbereich).
+fn clamp_snap_rects(x: i32, y: i32, w: i32, g: Rect, wa: Rect, snap: bool) -> (i32, i32) {
+    let mut x = x.clamp(g.x, (g.x + g.w - w).max(g.x));
+    let mut y = y.clamp(g.y, g.y + g.h - BAR_H);
+    if snap {
+        const S: i32 = 16;
+        let xs = [g.x, wa.x + MARGIN, g.x + g.w - w, wa.x + wa.w - w - MARGIN, g.x + (g.w - w) / 2];
+        let ys = [
+            g.y + g.h - BAR_H,              // ganz unten an der Kante
+            wa.y + wa.h - BAR_H - MARGIN,   // unten mit Abstand
+            wa.y + wa.h - BAR_H,            // auf einer Leiste / über dem Dock
+            g.y,
+            wa.y + MARGIN,
+        ];
+        if let Some(c) = xs.iter().find(|c| (x - **c).abs() < S) {
+            x = *c;
+        }
+        if let Some(c) = ys.iter().find(|c| (y - **c).abs() < S) {
+            y = *c;
+        }
+    }
+    (x, y)
+}
+
+/// macOS (und andere): Bildschirm + Arbeitsbereich am Punkt, über Tauri.
+#[cfg(not(target_os = "linux"))]
+fn rects_at(app: &AppHandle, x: i32, y: i32) -> Option<(Rect, Rect)> {
+    let conv = |m: &tauri::Monitor| {
+        let s = m.scale_factor();
+        let p = m.position();
+        let z = m.size();
+        let wa = m.work_area();
+        (
+            Rect { x: (p.x as f64 / s) as i32, y: (p.y as f64 / s) as i32, w: (z.width as f64 / s) as i32, h: (z.height as f64 / s) as i32 },
+            Rect {
+                x: (wa.position.x as f64 / s) as i32,
+                y: (wa.position.y as f64 / s) as i32,
+                w: (wa.size.width as f64 / s) as i32,
+                h: (wa.size.height as f64 / s) as i32,
+            },
+        )
+    };
+    let mons = app.available_monitors().unwrap_or_default();
+    for m in &mons {
+        let (g, w) = conv(m);
+        if x >= g.x && x < g.x + g.w && y >= g.y && y < g.y + g.h {
+            return Some((g, w));
+        }
+    }
+    let p = app.primary_monitor().ok().flatten().or_else(|| mons.into_iter().next())?;
+    Some(conv(&p))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn primary_rects(app: &AppHandle) -> Option<(Rect, Rect)> {
+    let m = app.primary_monitor().ok().flatten()?;
+    let p = m.position();
+    let s = m.scale_factor();
+    rects_at(app, (p.x as f64 / s) as i32 + 1, (p.y as f64 / s) as i32 + 1)
+}
+
+/// Mausposition in logischen Bildschirmkoordinaten (macOS).
+#[cfg(not(target_os = "linux"))]
+fn cursor_logical(app: &AppHandle) -> Option<(i32, i32)> {
+    let win = app.get_webview_window("bar")?;
+    let p = win.cursor_position().ok()?;
+    let s = win.scale_factor().unwrap_or(1.0);
+    Some(((p.x / s).round() as i32, (p.y / s).round() as i32))
+}
+
+/// macOS: Leiste der Maus nachführen (beim Ziehen).
+#[cfg(not(target_os = "linux"))]
+fn follow_cursor(app: &AppHandle, snap: bool) -> Option<(i32, i32)> {
+    let st = app.state::<AppState>();
+    let Some((sx, sy, bx, by, true)) = *st.drag.lock().unwrap() else { return None };
+    let (cx, cy) = cursor_logical(app)?;
+    let g = *st.bar.lock().unwrap();
+    let (tx, ty) = (bx + cx - sx, by + cy - sy);
+    let (mg, wa) = rects_at(app, tx + g.w / 2, ty + BAR_H / 2)?;
+    let (nx, ny) = clamp_snap_rects(tx, ty, g.w, mg, wa, snap);
+    if let Some(win) = app.get_webview_window("bar") {
+        let _ = win.set_position(tauri::LogicalPosition::new(nx as f64, ny as f64));
+    }
+    *st.bar.lock().unwrap() = Geom { x: nx, y: ny, w: g.w };
+    Some((nx, ny))
+}
+
 #[cfg(target_os = "linux")]
 fn primary_monitor() -> Option<gtk::gdk::Monitor> {
     let display = gtk::gdk::Display::default()?;
@@ -102,38 +200,12 @@ fn monitor_at(x: i32, y: i32) -> Option<gtk::gdk::Monitor> {
     display.monitor_at_point(x, y).or_else(primary_monitor)
 }
 
-/// Position auf den Bildschirm begrenzen und an Rändern einrasten lassen.
+/// Linux: Position begrenzen und einrasten (Monitor über GDK).
 #[cfg(target_os = "linux")]
 fn clamp_snap(x: i32, y: i32, w: i32, snap: bool) -> (i32, i32) {
     let Some(mon) = monitor_at(x + w / 2, y + BAR_H / 2) else { return (x, y) };
-    let g = mon.geometry();
-    let wa = mon.workarea();
-    let mut x = x.clamp(g.x(), (g.x() + g.width() - w).max(g.x()));
-    let mut y = y.clamp(g.y(), g.y() + g.height() - BAR_H);
-    if snap {
-        const S: i32 = 16;
-        let xs = [
-            g.x(),
-            wa.x() + MARGIN,
-            g.x() + g.width() - w,
-            wa.x() + wa.width() - w - MARGIN,
-            g.x() + (g.width() - w) / 2,
-        ];
-        let ys = [
-            g.y() + g.height() - BAR_H,               // ganz unten an der Kante
-            wa.y() + wa.height() - BAR_H - MARGIN,    // unten mit Abstand
-            wa.y() + wa.height() - BAR_H,             // auf der Mint-Leiste
-            g.y(),
-            wa.y() + MARGIN,
-        ];
-        if let Some(c) = xs.iter().find(|c| (x - **c).abs() < S) {
-            x = *c;
-        }
-        if let Some(c) = ys.iter().find(|c| (y - **c).abs() < S) {
-            y = *c;
-        }
-    }
-    (x, y)
+    let r = |g: gtk::gdk::Rectangle| Rect { x: g.x(), y: g.y(), w: g.width(), h: g.height() };
+    clamp_snap_rects(x, y, w, r(mon.geometry()), r(mon.workarea()), snap)
 }
 
 fn place_bar_impl(app: &AppHandle, side: String, pct: f64, pos: Option<(i32, i32)>) {
@@ -170,6 +242,31 @@ fn place_bar_impl(app: &AppHandle, side: String, pct: f64, pos: Option<(i32, i32
             *h2.state::<AppState>().bar.lock().unwrap() = Geom { x, y, w };
         });
     }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let cur = *app.state::<AppState>().bar.lock().unwrap();
+        let rects = if side == "free" {
+            let (px, py) = pos.unwrap_or((cur.x, cur.y));
+            rects_at(app, px, py)
+        } else {
+            primary_rects(app)
+        };
+        let Some((mg, wa)) = rects else { return };
+        let pct = pct.clamp(8.0, 60.0);
+        let w = ((wa.w as f64) * pct / 100.0).round() as i32;
+        let w = w.max(250).min(wa.w - 2 * MARGIN);
+        let (x, y) = match side.as_str() {
+            "free" => {
+                let (px, py) = pos.unwrap_or((cur.x, cur.y));
+                clamp_snap_rects(px, py, w, mg, wa, false)
+            }
+            "right" => (wa.x + wa.w - w - MARGIN, wa.y + wa.h - BAR_H - MARGIN),
+            _ => (wa.x + MARGIN, wa.y + wa.h - BAR_H - MARGIN),
+        };
+        let _ = win.set_size(tauri::LogicalSize::new(w as f64, BAR_H as f64));
+        let _ = win.set_position(tauri::LogicalPosition::new(x as f64, y as f64));
+        *app.state::<AppState>().bar.lock().unwrap() = Geom { x, y, w };
+    }
 }
 
 fn prepare_bar(win: &WebviewWindow) {
@@ -182,6 +279,11 @@ fn prepare_bar(win: &WebviewWindow) {
         gw.set_accept_focus(false);
         gw.stick();
     }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = win.set_always_on_top(true);
+        let _ = win.set_visible_on_all_workspaces(true);
+    }
 }
 
 fn prepare_popup(win: &WebviewWindow) {
@@ -190,6 +292,11 @@ fn prepare_popup(win: &WebviewWindow) {
         gw.set_skip_taskbar_hint(true);
         gw.set_skip_pager_hint(true);
         gw.set_keep_above(true);
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = win.set_always_on_top(true);
+        let _ = win.set_visible_on_all_workspaces(true);
     }
 }
 
@@ -228,6 +335,16 @@ fn show_menu(app: &AppHandle) {
             gw.stick();
             gw.set_keep_above(true);
         });
+    }
+    #[cfg(not(target_os = "linux"))]
+    if let Some((mg, _)) = rects_at(app, g.x + g.w / 2, g.y + BAR_H / 2) {
+        let right_half = g.x + g.w / 2 > mg.x + mg.w / 2;
+        let x = if right_half { g.x + g.w - MENU_W } else { g.x };
+        let x = x.clamp(mg.x, (mg.x + mg.w - MENU_W).max(mg.x));
+        let above = g.y - MENU_H - 8;
+        let y = if above >= mg.y { above } else { (g.y + BAR_H + 8).min(mg.y + mg.h - MENU_H) };
+        let _ = w.set_size(tauri::LogicalSize::new(MENU_W as f64, MENU_H as f64));
+        let _ = w.set_position(tauri::LogicalPosition::new(x as f64, y as f64));
     }
     let _ = w.show();
     let _ = w.set_focus();
@@ -369,13 +486,25 @@ fn save_config(app: AppHandle, window: tauri::Window, state: tauri::State<AppSta
 
 #[tauri::command]
 async fn list_desktop_apps(lang: String) -> Vec<desktop::DesktopApp> {
-    tauri::async_runtime::spawn_blocking(move || desktop::list_apps(&lang))
-        .await
-        .unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "macos")]
+        {
+            let _ = lang;
+            macapps::list_apps()
+        }
+        #[cfg(not(target_os = "macos"))]
+        desktop::list_apps(&lang)
+    })
+    .await
+    .unwrap_or_default()
 }
 
 #[tauri::command]
 async fn read_desktop_file(path: String, lang: String) -> Option<desktop::DesktopApp> {
+    #[cfg(target_os = "macos")]
+    if path.trim_end_matches('/').ends_with(".app") {
+        return macapps::parse_app(std::path::Path::new(&path));
+    }
     desktop::parse_file(std::path::Path::new(&path), &lang, false)
 }
 
@@ -560,7 +689,46 @@ async fn bar_drag_start(app: AppHandle, force: Option<bool>, cx: Option<f64>, cy
             let g = *h.state::<AppState>().bar.lock().unwrap();
             *h.state::<AppState>().drag.lock().unwrap() = Some((px, py, g.x, g.y, false));
         }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let g = *h.state::<AppState>().bar.lock().unwrap();
+            let start = match (cx, cy) {
+                (Some(cx), Some(cy)) => Some((g.x + cx.round() as i32, g.y + cy.round() as i32)),
+                _ => cursor_logical(h),
+            };
+            if let Some((px, py)) = start {
+                *h.state::<AppState>().drag.lock().unwrap() = Some((px, py, g.x, g.y, false));
+            }
+            let _ = force;
+        }
     })
+}
+
+/// macOS: Leiste während des Ziehens der Maus nachführen (unter Linux macht das die Maus-Abfrage).
+#[tauri::command]
+async fn bar_drag_follow(app: AppHandle, snap: bool) -> Result<(), String> {
+    #[cfg(not(target_os = "linux"))]
+    follow_cursor(&app, snap);
+    #[cfg(target_os = "linux")]
+    let _ = (app, snap);
+    Ok(())
+}
+
+/// macOS: Ziehen beenden und Position melden (unter Linux macht das die Maus-Abfrage).
+#[tauri::command]
+async fn bar_drag_finish(app: AppHandle, snap: bool) -> Result<(), String> {
+    #[cfg(not(target_os = "linux"))]
+    {
+        let pos = follow_cursor(&app, snap);
+        let st = app.state::<AppState>();
+        *st.drag.lock().unwrap() = None;
+        let g = *st.bar.lock().unwrap();
+        let (x, y) = pos.unwrap_or((g.x, g.y));
+        let _ = app.emit_to("bar", "bar-drag-end", json!({ "x": x, "y": y }));
+    }
+    #[cfg(target_os = "linux")]
+    let _ = (app, snap);
+    Ok(())
 }
 
 /// Ziehen abbrechen (kurzer Klick ohne Bewegung).
@@ -657,6 +825,7 @@ fn quit_app(app: AppHandle) {
 fn app_info() -> Value {
     json!({
         "version": env!("CARGO_PKG_VERSION"),
+        "os": std::env::consts::OS,
         "configPath": config_path().to_string_lossy(),
         "session": std::env::var("XDG_SESSION_TYPE").unwrap_or_default(),
         "desktop": std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
@@ -722,6 +891,8 @@ fn main() {
             bar_drag_start,
             bar_drag_activate,
             bar_drag_cancel,
+            bar_drag_follow,
+            bar_drag_finish,
             toggle_menu,
             hide_menu,
             open_manager,

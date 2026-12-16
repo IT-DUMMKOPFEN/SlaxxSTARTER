@@ -1,6 +1,6 @@
 /* SlaxxSTARTER – gemeinsame Gestaltung (macOS-Look, Slaxx-Farben) */
 :root {
-  --font: "Inter", "Ubuntu", "Noto Sans", system-ui, sans-serif;
+  --font: "Inter", "Ubuntu", "Noto Sans", -apple-system, "SF Pro Text", system-ui, sans-serif;
   --navy1: #133068;
   --navy2: #0b1d45;
   --navy3: #07122c;

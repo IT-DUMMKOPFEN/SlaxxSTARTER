@@ -1,7 +1,7 @@
 [package]
 name = "slaxxstarter"
-version = "0.2.2"
-description = "SlaxxSTARTER – App-Starter (Dock + Launchpad) für Linux Mint"
+version = "0.3.0"
+description = "SlaxxSTARTER – Startleiste mit Startmenü für Linux Mint und macOS"
 authors = ["IT-Dummkopfen"]
 license = "MIT"
 edition = "2021"
@@ -10,7 +10,7 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
