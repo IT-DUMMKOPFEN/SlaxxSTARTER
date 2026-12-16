@@ -46,7 +46,7 @@ jobs:
 
   macos:
     # Apple Silicon (arm64)
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -68,6 +68,10 @@ jobs:
         run: |
           msg=$(grep -E -A8 '^(error|warning: unused)' build.log | head -150 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::error title=macOS-Build::${msg:-$(tail -40 build.log | awk '{printf "%s%%0A", $0}')}"
+      - name: Architektur prüfen (muss arm64 sein)
+        run: |
+          lipo -archs src-tauri/target/release/bundle/macos/SlaxxSTARTER.app/Contents/MacOS/slaxxstarter
+          lipo -archs src-tauri/target/release/bundle/macos/SlaxxSTARTER.app/Contents/MacOS/slaxxstarter | grep -q arm64
       - name: Dateien sammeln
         run: |
           mkdir -p dist
