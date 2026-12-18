@@ -1,5 +1,5 @@
 // SlaxxSTARTER – Dialoge
-import { invoke, t, esc, setIcon, uid, appFromDesktop, guessCategory, getLang, COLORS } from './common.js';
+import { invoke, t, esc, setIcon, uid, appFromDesktop, guessCategory, getLang, COLORS, OS } from './common.js';
 
 let modalCount = 0;
 export function modalOpen() { return modalCount > 0; }
@@ -124,18 +124,20 @@ export function appEditor(cfg, app, opts = {}) {
     $('#pe').onclick = async () => {
       const f = await pickFile('program');
       if (!f) return;
-      if (f.endsWith('.desktop')) {
-        const d = await invoke('read_desktop_file', { path: f, lang: getLang() });
+      const isMacApp = OS === 'macos' && f.replace(/\/+$/, '').endsWith('.app');
+      if (f.endsWith('.desktop') || isMacApp) {
+        const d = await invoke('read_desktop_file', { path: f.replace(/\/+$/, ''), lang: getLang() });
         if (d) {
           const n = appFromDesktop(d);
           Object.assign(a, { desktop: n.desktop, desktopId: n.desktopId, customExec: false });
-          if (!$('#an').value) $('#an').value = n.name;
+          const nm = $('#an').value.trim();
+          if (!nm || /\.app$/i.test(nm)) $('#an').value = n.name;
           $('#ae').value = n.exec; $('#ai').value = n.icon; setIcon(ip, n.icon); $('#at').checked = n.terminal;
           return;
         }
       }
       $('#ae').value = "'" + f.replace(/'/g, "'\\''") + "'";
-      if (!$('#an').value) $('#an').value = f.split('/').pop().replace(/\.(appimage|sh|run)$/i, '');
+      if (!$('#an').value) $('#an').value = f.split('/').pop().replace(/\.(appimage|sh|run|app)$/i, '');
     };
     const origExec = a.exec;
     const ok = () => {

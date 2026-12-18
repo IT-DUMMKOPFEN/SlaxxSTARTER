@@ -111,7 +111,7 @@ function render() {
 
 async function open(app, el) {
   if (el) el.classList.add('launching');
-  try { await launchApp(app); } catch (e) { console.error(e); toast(t('menu.launchFailed')); return; }
+  try { await launchApp(app); } catch (e) { console.error(e); toast(t('menu.launchFailed') + ' ' + String(e).slice(0, 120), 4500); return; }
   setTimeout(hide, 160);
 }
 

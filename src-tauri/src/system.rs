@@ -44,13 +44,24 @@ pub fn launch(desktop: Option<String>, exec: String, terminal: bool) -> Result<(
     {
         // .app-Bundle direkt öffnen
         if let Some(d) = desktop.as_ref().filter(|d| d.trim_end_matches('/').ends_with(".app") && Path::new(d).exists()) {
-            let mut c = Command::new("/usr/bin/open");
-            c.arg(d);
-            return spawn_detached(c);
+            return mac_open(&[d.as_str()]);
         }
         let cmdline = strip_field_codes(&exec);
         if cmdline.is_empty() {
             return Err("Kein Befehl angegeben".into());
+        }
+        // Befehl ist nur ein Pfad (z. B. per „Durchsuchen…“ gewählt)?
+        let target = unquote(&cmdline);
+        let tp = Path::new(target.trim_end_matches('/'));
+        if target.trim_end_matches('/').ends_with(".app") || tp.is_dir() {
+            if !tp.exists() {
+                return Err(format!("Nicht gefunden: {target}"));
+            }
+            return mac_open(&[target.trim_end_matches('/')]);
+        }
+        if tp.is_file() && !is_executable(tp) {
+            // Dokument: mit der zugehörigen App öffnen
+            return mac_open(&[target.as_str()]);
         }
         if terminal {
             let script = format!(
@@ -97,6 +108,41 @@ pub fn launch(desktop: Option<String>, exec: String, terminal: bool) -> Result<(
     let mut c = Command::new("sh");
     c.arg("-c").arg(format!("({full}) >/dev/null 2>&1 &"));
     spawn_detached(c)
+}
+
+/// macOS: „open“ aufrufen und Fehlermeldung zurückgeben, falls es scheitert.
+#[cfg(target_os = "macos")]
+fn mac_open(args: &[&str]) -> Result<(), String> {
+    let out = Command::new("/usr/bin/open")
+        .args(args)
+        .current_dir(home())
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        let msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        Err(if msg.is_empty() { format!("open: Fehlercode {:?}", out.status.code()) } else { msg })
+    }
+}
+
+/// Einfache Anführungszeichen um einen Pfad entfernen ('/pfad/zu/X.app' → /pfad/zu/X.app).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn unquote(s: &str) -> String {
+    let t = s.trim();
+    let inner = if (t.starts_with('\'') && t.ends_with('\'')) || (t.starts_with('"') && t.ends_with('"')) {
+        if t.len() >= 2 { &t[1..t.len() - 1] } else { t }
+    } else {
+        t
+    };
+    inner.replace("'\\''", "'")
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn is_executable(p: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    fs::metadata(p).map(|m| m.permissions().mode() & 0o111 != 0).unwrap_or(false)
 }
 
 pub fn shell_quote(s: &str) -> String {
