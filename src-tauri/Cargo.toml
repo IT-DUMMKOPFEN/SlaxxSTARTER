@@ -1,6 +1,6 @@
 [package]
 name = "slaxxstarter"
-version = "0.3.1"
+version = "0.3.2"
 description = "SlaxxSTARTER – Startleiste mit Startmenü für Linux Mint und macOS"
 authors = ["IT-Dummkopfen"]
 license = "MIT"

@@ -171,6 +171,42 @@ fn cursor_logical(app: &AppHandle) -> Option<(i32, i32)> {
     Some(((p.x / s).round() as i32, (p.y / s).round() as i32))
 }
 
+/// macOS: Startmenü anhand der *gemessenen* Lage und Größe von Leiste und Menü platzieren.
+/// Alles in physischen Pixeln derselben Fenster-API – so passt es unabhängig davon,
+/// wie macOS Koordinaten (von unten gezählt) und Skalierung umrechnet.
+#[cfg(not(target_os = "linux"))]
+fn place_menu_measured(app: &AppHandle) {
+    let (Some(bar), Some(menu)) = (app.get_webview_window("bar"), app.get_webview_window("menu")) else { return };
+    let (Ok(bp), Ok(bs), Ok(ms)) = (bar.outer_position(), bar.outer_size(), menu.outer_size()) else { return };
+    let s = bar.scale_factor().unwrap_or(1.0);
+    let gap = (8.0 * s).round() as i32;
+    let (bx, by, bw, bh) = (bp.x, bp.y, bs.width as i32, bs.height as i32);
+    let (mw, mh) = (ms.width as i32, ms.height as i32);
+    let (gx, gy, gw, gh) = match bar.current_monitor().ok().flatten() {
+        Some(m) => (m.position().x, m.position().y, m.size().width as i32, m.size().height as i32),
+        None => (0, 0, 100_000, 100_000),
+    };
+    // rechte Bildschirmhälfte: rechtsbündig, sonst linksbündig
+    let right_half = bx + bw / 2 > gx + gw / 2;
+    let x = if right_half { bx + bw - mw } else { bx };
+    let x = x.clamp(gx, (gx + gw - mw).max(gx));
+    // direkt über der Leiste – wenn dort kein Platz ist, darunter
+    let above = by - mh - gap;
+    let y = if above >= gy { above } else { (by + bh + gap).min(gy + gh - mh) };
+    if let Ok(cur) = menu.outer_position() {
+        if (cur.x - x).abs() <= 1 && (cur.y - y).abs() <= 1 {
+            return;
+        }
+    }
+    let _ = menu.set_position(tauri::PhysicalPosition::new(x, y));
+    // gemerkte Leistenposition mit der Wirklichkeit abgleichen
+    *app.state::<AppState>().bar.lock().unwrap() = Geom {
+        x: (bx as f64 / s).round() as i32,
+        y: (by as f64 / s).round() as i32,
+        w: (bw as f64 / s).round() as i32,
+    };
+}
+
 /// macOS: Leiste der Maus nachführen (beim Ziehen).
 #[cfg(not(target_os = "linux"))]
 fn follow_cursor(app: &AppHandle, snap: bool) -> Option<(i32, i32)> {
@@ -337,18 +373,28 @@ fn show_menu(app: &AppHandle) {
         });
     }
     #[cfg(not(target_os = "linux"))]
-    if let Some((mg, _)) = rects_at(app, g.x + g.w / 2, g.y + BAR_H / 2) {
-        let right_half = g.x + g.w / 2 > mg.x + mg.w / 2;
-        let x = if right_half { g.x + g.w - MENU_W } else { g.x };
-        let x = x.clamp(mg.x, (mg.x + mg.w - MENU_W).max(mg.x));
-        let above = g.y - MENU_H - 8;
-        let y = if above >= mg.y { above } else { (g.y + BAR_H + 8).min(mg.y + mg.h - MENU_H) };
+    {
+        let _ = g;
         let _ = w.set_size(tauri::LogicalSize::new(MENU_W as f64, MENU_H as f64));
-        let _ = w.set_position(tauri::LogicalPosition::new(x as f64, y as f64));
+        place_menu_measured(app);
     }
     let _ = w.show();
     let _ = w.set_focus();
     force_focus("SlaxxSTARTER Menü");
+    // macOS: nach dem Einblenden nachmessen und korrigieren (Größe/Lage werden dort verzögert übernommen)
+    #[cfg(not(target_os = "linux"))]
+    {
+        let h2 = app.clone();
+        std::thread::spawn(move || {
+            for delay in [30u64, 120, 300] {
+                std::thread::sleep(Duration::from_millis(delay));
+                let visible = h2.get_webview_window("menu").and_then(|m| m.is_visible().ok()).unwrap_or(false);
+                if visible {
+                    place_menu_measured(&h2);
+                }
+            }
+        });
+    }
     let _ = app.emit("menu-visibility", json!({ "open": true }));
 }
 
