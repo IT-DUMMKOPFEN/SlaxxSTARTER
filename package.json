@@ -1,7 +1,7 @@
 {
   "name": "slaxxstarter",
   "private": true,
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "SlaxxSTARTER – App-Starter mit Dock und Launchpad für Linux Mint",
   "scripts": {
     "tauri": "tauri",
