@@ -246,12 +246,17 @@ async function pageSettings() {
       ${setRow(t('set.language'), '', `<select class="input" id="lang"><option value="de">Deutsch</option><option value="en">English</option></select>`)}
       ${setRow(t('set.theme'), t('set.themeDesc'), `<select class="input" id="theme"><option value="auto">${esc(t('theme.auto'))}</option><option value="system">${esc(t('theme.system'))}</option><option value="light">${esc(t('theme.light'))}</option><option value="dark">${esc(t('theme.dark'))}</option></select>`)}
     </div>
+    <div class="scard"><h2>${esc(t('set.menu'))}</h2>
+      ${setRow(t('set.sort'), t('set.sortDesc'), sw('sortName', S.sortByName))}
+      ${setRow(t('set.view'), t('set.viewDesc'), `<select class="input" id="viewMode"><option value="icons">${esc(t('view.icons'))}</option><option value="list">${esc(t('view.list'))}</option></select>`)}
+    </div>
     <div class="scard"><h2>${esc(t('set.startup'))}</h2>
       ${setRow(t('set.autostart'), t('set.autostartDesc'), sw('auto', autostart))}
       ${setRow(t('set.hotkey'), t('set.hotkeyDesc'), `<button class="input keycap" id="hk">${esc(S.hotkey || t('set.hotkeyNone'))}</button><button class="btn small" id="hkReset">${esc(t('set.reset'))}</button>`)}
     </div>
     <div class="scard"><h2>${esc(t('set.data'))}</h2>
       ${setRow(t('set.rescanIcons'), t('set.rescanIconsDesc'), `<button class="btn" id="rescan">${esc(t('set.rescan'))}</button>`)}
+      ${setRow(t('set.list'), t('set.listDesc'), `<button class="btn" id="lexp">${esc(t('set.export'))}</button><button class="btn" id="limp">${esc(t('set.importCfg'))}</button>`)}
       ${setRow(t('set.backup'), t('set.backupDesc'), `<button class="btn" id="exp">${esc(t('set.export'))}</button><button class="btn" id="impc">${esc(t('set.importCfg'))}</button>`)}
       ${setRow(t('set.resetAll'), t('set.resetAllDesc'), `<button class="btn danger" id="resetAll">${esc(t('set.resetBtn'))}</button>`)}
     </div>`;
@@ -265,6 +270,9 @@ async function pageSettings() {
     save(); pageSettings();
   });
   $('#lock').onchange = e => { S.lockPos = e.target.checked; save(); };
+  $('#sortName').onchange = e => { S.sortByName = e.target.checked; save(); };
+  $('#viewMode').value = S.viewMode === 'list' ? 'list' : 'icons';
+  $('#viewMode').onchange = e => { S.viewMode = e.target.value; save(); };
   $('#w').oninput = e => { S.widthPct = +e.target.value; $('#wv').textContent = S.widthPct + ' %'; saveSoon(); };
   $('#lang').value = S.lang;
   $('#theme').value = S.theme;
@@ -300,6 +308,30 @@ async function pageSettings() {
   $('#exp').onclick = async () => {
     const ok = await invoke('save_file_dialog', { name: 'slaxxstarter-backup.json', content: JSON.stringify(cfg, null, 2) }).catch(e => { toast(String(e)); return false; });
     if (ok) toast(t('set.exported'));
+  };
+  // App-Liste (Kategorien + Apps, ohne Einstellungen) – für einen anderen Rechner oder ein anderes System
+  $('#lexp').onclick = async () => {
+    const list = { type: 'slaxxstarter-list', version: 1, os: OS, exported: new Date().toISOString(), categories: cfg.categories, apps: cfg.apps };
+    const ok = await invoke('save_file_dialog', { name: 'slaxxstarter-apps.json', content: JSON.stringify(list, null, 2) }).catch(e => { toast(String(e)); return false; });
+    if (ok) toast(t('set.listExported', { n: cfg.apps.length }));
+  };
+  $('#limp').onclick = async () => {
+    const f = await pickFile('json');
+    if (!f) return;
+    try {
+      const data = JSON.parse(await invoke('read_text_file', { path: f }));
+      // eigene Listen und komplette Sicherungen (ab 0.2) werden beide angenommen
+      const ok = data && Array.isArray(data.apps) && Array.isArray(data.categories) && (data.type === 'slaxxstarter-list' || data.version === 2);
+      if (!ok) throw new Error(t('set.badList'));
+      if (!await confirmDialog(t('set.confirmList', { n: data.apps.length }), t('set.importCfg'), false)) return;
+      const res = await invoke('relocate_apps', { apps: data.apps });
+      cfg = normalizeConfig({ ...cfg, categories: data.categories, apps: res.apps });
+      await save(); pageSettings();
+      let msg = t('set.listImported', { n: res.apps.length });
+      if (res.fixed) msg += ' ' + t('set.listFixed', { n: res.fixed });
+      if (res.missing.length) msg += ' ' + t('set.listMissing', { names: res.missing.slice(0, 5).join(', ') + (res.missing.length > 5 ? ' …' : '') });
+      toast(msg, res.missing.length ? 9000 : 5000);
+    } catch (err) { toast(String(err.message || err)); }
   };
   $('#impc').onclick = async () => {
     const f = await pickFile('json');

@@ -5,6 +5,7 @@ mod desktop;
 mod icons;
 #[cfg(target_os = "macos")]
 mod macapps;
+mod relocate;
 mod system;
 
 use serde_json::{json, Value};
@@ -839,6 +840,27 @@ async fn save_file_dialog(app: AppHandle, name: String, content: String) -> Resu
     }
 }
 
+/// App-Liste von einem anderen Rechner/Betriebssystem an diesen anpassen.
+#[tauri::command]
+async fn relocate_apps(apps: Vec<Value>) -> Value {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut apps = apps;
+        let (mut fixed, mut missing) = (0, Vec::<String>::new());
+        for a in apps.iter_mut() {
+            match relocate::relocate(a) {
+                relocate::Status::Fixed => fixed += 1,
+                relocate::Status::Missing => {
+                    missing.push(a.get("name").and_then(|v| v.as_str()).unwrap_or("?").to_string())
+                }
+                relocate::Status::Unchanged => {}
+            }
+        }
+        json!({ "apps": apps, "fixed": fixed, "missing": missing })
+    })
+    .await
+    .unwrap_or_else(|_| json!({ "apps": [], "fixed": 0, "missing": [] }))
+}
+
 #[tauri::command]
 fn read_text_file(path: String) -> Result<String, String> {
     fs::read_to_string(path).map_err(|e| e.to_string())
@@ -945,6 +967,7 @@ fn main() {
             pick_file,
             save_file_dialog,
             read_text_file,
+            relocate_apps,
             set_autostart,
             get_autostart,
             open_url,

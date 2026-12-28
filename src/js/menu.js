@@ -55,7 +55,9 @@ function tile(app, showCat) {
   const el = document.createElement('div');
   el.className = 'tile';
   el.title = app.comment ? `${app.name} – ${app.comment}` : app.name;
-  el.innerHTML = `<img><span class="nm">${esc(app.name)}</span>` + (showCat ? `<span class="sub">${esc((catById(cfg, app.category) || {}).name || '')}</span>` : '');
+  el.innerHTML = `<img><span class="nm">${esc(app.name)}</span>` + (showCat
+    ? `<span class="sub">${esc((catById(cfg, app.category) || {}).name || '')}</span>`
+    : `<span class="desc">${esc(app.comment || '')}</span>`);
   setIcon(el.querySelector('img'), app.icon);
   el.addEventListener('click', () => open(app, el));
   el.addEventListener('contextmenu', e => {
@@ -75,17 +77,43 @@ function tile(app, showCat) {
   return el;
 }
 
+const VIEW_ICONS = '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>';
+const VIEW_LIST = '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="3" height="3" rx=".5"/><rect x="4" y="11" width="3" height="3" rx=".5"/><rect x="4" y="17" width="3" height="3" rx=".5"/><path d="M10 6.5h10M10 12.5h10M10 18.5h10"/></svg>';
+
+/** Apps in Anzeige-Reihenfolge: eigene Reihenfolge oder alphabetisch. */
+function ordered(list) {
+  if (!cfg.settings.sortByName) return list;
+  const loc = cfg.settings.lang === 'en' ? 'en' : 'de';
+  return [...list].sort((a, b) => a.name.localeCompare(b.name, loc, { numeric: true, sensitivity: 'base' }));
+}
+
+function newGrid() {
+  const g = document.createElement('div');
+  g.className = 'grid' + (cfg.settings.viewMode === 'list' ? ' list' : '');
+  return g;
+}
+
+function updateFooter() {
+  const sortBtn = document.getElementById('mSort');
+  const viewBtn = document.getElementById('mView');
+  sortBtn.classList.toggle('on', !!cfg.settings.sortByName);
+  const list = cfg.settings.viewMode === 'list';
+  viewBtn.innerHTML = list ? VIEW_ICONS : VIEW_LIST;
+  viewBtn.title = list ? t('menu.viewIcons') : t('menu.viewList');
+}
+
 function render() {
+  updateFooter();
   if (!catById(cfg, current)) current = cfg.categories[0] ? cfg.categories[0].id : null;
   renderCats();
   appsEl.innerHTML = '';
   kbIndex = -1;
   const q = search.value.trim().toLowerCase();
   if (q) {
-    visible = cfg.apps.filter(a => a.name.toLowerCase().includes(q) || (a.comment || '').toLowerCase().includes(q));
+    visible = ordered(cfg.apps.filter(a => a.name.toLowerCase().includes(q) || (a.comment || '').toLowerCase().includes(q)));
     appsEl.innerHTML = `<h3>${esc(t('menu.results'))}</h3>`;
     if (!visible.length) { appsEl.innerHTML += `<div class="empty">${esc(t('menu.noResults', { q: search.value }))}</div>`; return; }
-    const g = document.createElement('div'); g.className = 'grid';
+    const g = newGrid();
     visible.forEach(a => g.appendChild(tile(a, true)));
     appsEl.appendChild(g);
     return;
@@ -97,14 +125,14 @@ function render() {
     appsEl.querySelector('#go').onclick = () => invoke('open_manager', { page: 'apps', category: null });
     return;
   }
-  visible = appsIn(cfg, c.id);
+  visible = ordered(appsIn(cfg, c.id));
   appsEl.innerHTML = `<h3>${catBadge(c, 18)}${esc(c.name)}</h3>`;
   if (!visible.length) {
     appsEl.innerHTML += `<div class="empty">${esc(t('menu.empty', { cat: c.name }))}<br><button class="btn primary" id="go">＋ ${esc(t('menu.addApps'))}</button></div>`;
     appsEl.querySelector('#go').onclick = () => invoke('open_manager', { page: 'apps', category: c.id });
     return;
   }
-  const g = document.createElement('div'); g.className = 'grid';
+  const g = newGrid();
   visible.forEach(a => g.appendChild(tile(a, false)));
   appsEl.appendChild(g);
 }
@@ -136,11 +164,13 @@ document.addEventListener('keydown', e => {
     if (n) { current = n.id; render(); }
     return;
   }
-  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || (search.value && (e.key === 'ArrowUp' || e.key === 'ArrowDown'))) {
     const tiles = appsEl.querySelectorAll('.tile');
     if (!tiles.length) return;
     e.preventDefault();
-    kbIndex = Math.max(0, Math.min(tiles.length - 1, kbIndex + (e.key === 'ArrowRight' ? 1 : -1)));
+    const fwd = e.key === 'ArrowRight' || e.key === 'ArrowDown';
+    kbIndex = Math.max(0, Math.min(tiles.length - 1, kbIndex + (fwd ? 1 : -1)));
+    tiles[kbIndex].scrollIntoView({ block: 'nearest' });
     tiles.forEach((tl, i) => tl.classList.toggle('kb', i === kbIndex));
     return;
   }
@@ -156,15 +186,28 @@ currentWindow.onFocusChanged(({ payload: focused }) => {
 });
 
 listen('menu-visibility', e => {
-  if (!(e.payload && e.payload.open)) { body.classList.remove('show'); return; }
+  if (!(e.payload && e.payload.open)) {
+    // schon beim Schließen für das nächste Öffnen vorbereiten: so zeigt das
+    // Fenster beim Einblenden sofort den richtigen Inhalt (kein Blinken)
+    body.classList.remove('show');
+    if (search.value) { search.value = ''; if (cfg) render(); }
+    return;
+  }
   shownAt = Date.now();
-  body.classList.add('nohover');
-  search.value = '';
-  render();
-  requestAnimationFrame(() => body.classList.add('show'));
+  body.classList.add('nohover', 'show');
+  if (search.value) { search.value = ''; render(); }
   setTimeout(() => search.focus(), 60);
 });
 
+document.getElementById('mSort').onclick = () => {
+  cfg.settings.sortByName = !cfg.settings.sortByName;
+  save(); render();
+  toast(cfg.settings.sortByName ? t('menu.sortOn') : t('menu.sortOff'), 1600);
+};
+document.getElementById('mView').onclick = () => {
+  cfg.settings.viewMode = cfg.settings.viewMode === 'list' ? 'icons' : 'list';
+  save(); render();
+};
 document.getElementById('mManage').onclick = () => invoke('open_manager', { page: 'apps', category: current });
 document.getElementById('mSettings').onclick = () => invoke('open_manager', { page: 'settings', category: null });
 document.getElementById('mHelp').onclick = () => invoke('open_manager', { page: 'help', category: null });

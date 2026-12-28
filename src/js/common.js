@@ -58,6 +58,8 @@ export const DEFAULT_SETTINGS = {
   lang: 'de',
   hotkey: 'Ctrl+Alt+Space',
   autostart: false,
+  sortByName: false,  // Startmenü: Programme alphabetisch statt eigener Reihenfolge
+  viewMode: 'icons',  // Startmenü: 'icons' (große Symbole) | 'list' (Liste mit kleinen Symbolen)
 };
 
 export const COLORS = ['#e0457b', '#ff8a3d', '#2fb9c9', '#7c6cf0', '#3d8bff', '#34d399',

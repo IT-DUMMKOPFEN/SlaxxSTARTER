@@ -23,6 +23,7 @@ export const HELP = {
   <li><b>Einfach lostippen</b> sucht in allen Kategorien. <kbd>Enter</kbd> startet den ersten Treffer.</li>
   <li><kbd>↑</kbd> <kbd>↓</kbd> wechseln die Kategorie, <kbd>←</kbd> <kbd>→</kbd> wählen ein Programm, <kbd>Esc</kbd> schließt.</li>
   <li>Rechtsklick auf ein Programm: verschieben in eine andere Kategorie oder entfernen.</li>
+  <li>Unten im Menü: <b>A→Z</b> sortiert die Programme automatisch nach Namen (deine eigene Reihenfolge bleibt gespeichert), daneben wechselst du zwischen <b>Symbolen</b> und <b>Liste</b> mit kleinen Symbolen. Beides gibt es auch unter <i>Einstellungen → Startmenü</i>.</li>
   <li>Tastenkürzel: <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>Leertaste</kbd> (änderbar).</li>
 </ul>
 
@@ -48,6 +49,7 @@ export const HELP = {
 <ul>
   <li>Position (unten links / unten rechts / frei), Position sperren, Breite der Leiste</li>
   <li>Sprache, Tag-/Nachtmodus, Autostart, Tastenkürzel</li>
+  <li><b>App-Liste exportieren/importieren:</b> nur Kategorien und Apps, z. B. um sie vom Mac auf Linux Mint zu übertragen. Beim Import werden Pfade in den Ordner <code>~/IT-Dummkopfen</code> automatisch angepasst – aus dem <code>.app</code> auf dem Mac wird das AppImage unter Linux und umgekehrt. Apps, die auf diesem Rechner noch fehlen, werden gemeldet.</li>
   <li>Sicherung als Datei und Zurücksetzen</li>
 </ul>
 
@@ -83,6 +85,7 @@ export const HELP = {
   <li><b>Just type</b> to search all categories. <kbd>Enter</kbd> launches the first result.</li>
   <li><kbd>↑</kbd> <kbd>↓</kbd> switch category, <kbd>←</kbd> <kbd>→</kbd> pick a program, <kbd>Esc</kbd> closes.</li>
   <li>Right-click a program to move it to another category or remove it.</li>
+  <li>At the bottom of the menu: <b>A→Z</b> sorts the programs by name automatically (your own order is kept), next to it you switch between <b>icons</b> and a <b>list</b> with small icons. Both are also under <i>Settings → Start menu</i>.</li>
   <li>Shortcut: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd> (configurable).</li>
 </ul>
 
@@ -108,6 +111,7 @@ export const HELP = {
 <ul>
   <li>Bar position (bottom left / bottom right / free), lock position, width</li>
   <li>Language, day/night theme, autostart, shortcut</li>
+  <li><b>Export/import app list:</b> only categories and apps, e.g. to move them from the Mac to Linux Mint. On import, paths into the <code>~/IT-Dummkopfen</code> folder are adapted automatically – the <code>.app</code> on the Mac becomes the AppImage on Linux and vice versa. Apps still missing on this computer are reported.</li>
   <li>Backup to a file and reset</li>
 </ul>
 
