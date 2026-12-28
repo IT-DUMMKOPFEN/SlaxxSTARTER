@@ -37,9 +37,9 @@ Unter [Releases](https://github.com/IT-DUMMKOPFEN/SlaxxSTARTER/releases):
 - **`.deb`** (empfohlen): herunterladen und doppelklicken, oder `sudo apt install ./SlaxxSTARTER_*_amd64.deb`
 - **`.AppImage`**: herunterladen, ausführbar machen, starten
 
-**macOS (Apple Silicon, ab macOS 11):**
+**macOS (Apple Silicon und Intel, ab macOS 11):**
 
-- **`SlaxxSTARTER_*_aarch64.dmg`** herunterladen, öffnen und SlaxxSTARTER in **Programme** ziehen.
+- **`SlaxxSTARTER_*_aarch64.dmg`** (Apple Silicon) bzw. **`SlaxxSTARTER_*_x64.dmg`** (Intel) herunterladen, öffnen und SlaxxSTARTER in **Programme** ziehen.
 - Die App ist nicht von Apple beglaubigt. Vor dem ersten Start einmal im Terminal `xattr -cr /Applications/SlaxxSTARTER.app` ausführen (oder Rechtsklick → Öffnen → Öffnen).
 - Unter macOS kommen die Apps aus dem **Programme-Ordner** (Symbol und Kategorie werden automatisch übernommen); Apps lassen sich auch direkt aus dem Finder hineinziehen.
 

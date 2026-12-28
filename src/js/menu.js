@@ -140,13 +140,24 @@ function render() {
 async function open(app, el) {
   if (el) el.classList.add('launching');
   try { await launchApp(app); } catch (e) { console.error(e); toast(t('menu.launchFailed') + ' ' + String(e).slice(0, 120), 4500); return; }
-  setTimeout(hide, 160);
+  setTimeout(hide, 120);
+}
+
+/** Ansicht in den Ausgangszustand bringen (ohne Hervorhebungen, ohne Suche). */
+function resetView() {
+  closeMenu();
+  body.classList.add('nohover');
+  document.querySelectorAll('.tile.kb, .tile.launching').forEach(n => n.classList.remove('kb', 'launching'));
+  kbIndex = -1;
+  if (search.value) { search.value = ''; if (cfg) render(); }
 }
 
 function hide() {
-  closeMenu();
+  // erst sauber zeichnen, dann ausblenden: macOS zeigt beim nächsten Öffnen
+  // kurz das zuletzt gezeichnete Bild – das soll schon das richtige sein
+  resetView();
   body.classList.remove('show');
-  invoke('hide_menu');
+  requestAnimationFrame(() => requestAnimationFrame(() => invoke('hide_menu')));
 }
 
 // ------------------------------------------------------------ Tastatur, Fokus

@@ -45,42 +45,56 @@ jobs:
           path: dist/*
 
   macos:
-    # Apple Silicon (arm64)
+    # Apple Silicon (arm64) und Intel (x86_64) – beide auf einem Apple-Silicon-Runner gebaut
     runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch: arm64
+            label: AppleSilicon
+          - target: x86_64-apple-darwin
+            arch: x86_64
+            label: Intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          key: ${{ matrix.target }}
       - run: npm install --no-audit --no-fund
       - name: Bauen
         shell: bash
         run: |
           set -o pipefail
-          npx tauri build --bundles app,dmg 2>&1 | tee build.log
+          npx tauri build --target ${{ matrix.target }} --bundles app,dmg 2>&1 | tee build.log
       - name: Build-Fehler anzeigen
         if: failure()
         shell: bash
         run: |
           msg=$(grep -E -A8 '^(error|warning: unused)' build.log | head -150 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::error title=macOS-Build::${msg:-$(tail -40 build.log | awk '{printf "%s%%0A", $0}')}"
-      - name: Architektur prüfen (muss arm64 sein)
+      - name: Architektur prüfen
         run: |
-          lipo -archs src-tauri/target/release/bundle/macos/SlaxxSTARTER.app/Contents/MacOS/slaxxstarter
-          lipo -archs src-tauri/target/release/bundle/macos/SlaxxSTARTER.app/Contents/MacOS/slaxxstarter | grep -q arm64
+          B=src-tauri/target/${{ matrix.target }}/release/bundle/macos/SlaxxSTARTER.app/Contents/MacOS/slaxxstarter
+          lipo -archs "$B"
+          lipo -archs "$B" | grep -qw ${{ matrix.arch }}
       - name: Dateien sammeln
         run: |
           mkdir -p dist
-          cp src-tauri/target/release/bundle/dmg/*.dmg dist/
-          (cd src-tauri/target/release/bundle/macos && ditto -c -k --keepParent SlaxxSTARTER.app ../../../../../dist/SlaxxSTARTER_macOS_AppleSilicon.app.zip)
+          cp src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg dist/
+          (cd src-tauri/target/${{ matrix.target }}/release/bundle/macos && ditto -c -k --keepParent SlaxxSTARTER.app "$GITHUB_WORKSPACE/dist/SlaxxSTARTER_macOS_${{ matrix.label }}.app.zip")
           ls -la dist
       - uses: actions/upload-artifact@v4
         with:
-          name: macos
+          name: macos-${{ matrix.label }}
           path: dist/*
 
   release:
@@ -113,8 +127,8 @@ jobs:
             ```
             **Ohne Installation:** `.AppImage` herunterladen, ausführbar machen und starten.
 
-            ### macOS (Apple Silicon – M1/M2/M3/M4)
-            1. `SlaxxSTARTER_*_aarch64.dmg` herunterladen, öffnen und **SlaxxSTARTER** in **Programme** ziehen.
+            ### macOS
+            1. Passende `.dmg` herunterladen – **Apple Silicon (M1–M4):** `SlaxxSTARTER_*_aarch64.dmg`, **Intel:** `SlaxxSTARTER_*_x64.dmg` –, öffnen und **SlaxxSTARTER** in **Programme** ziehen.
             2. Die App ist nicht von Apple beglaubigt. Beim ersten Start daher einmal im Terminal:
                ```
                xattr -cr /Applications/SlaxxSTARTER.app
@@ -123,4 +137,4 @@ jobs:
 
             ---
             **Linux:** install the `.deb` (recommended) or run the `.AppImage`.
-            **macOS (Apple Silicon):** open the `.dmg`, drag SlaxxSTARTER to Applications, then run `xattr -cr /Applications/SlaxxSTARTER.app` once (the app is not notarized).
+            **macOS:** open the `.dmg` (`aarch64` = Apple Silicon, `x64` = Intel), drag SlaxxSTARTER to Applications, then run `xattr -cr /Applications/SlaxxSTARTER.app` once (the app is not notarized).
